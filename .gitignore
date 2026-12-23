@@ -21,3 +21,4 @@ wifi_rahasia.h
 
 # Hasil pengecekan jaringan dari buka_firewall.bat
 hasil_cek.txt
+server_log.txt

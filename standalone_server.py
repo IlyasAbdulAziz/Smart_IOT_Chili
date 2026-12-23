@@ -1,7 +1,7 @@
 """
 Server Cadangan Siap Jalan (Zero-Install) untuk Smart Chili IoT
 Menyajikan template `irrigation/templates/irrigation/dashboard.html`,
-Database SQLite (`db.sqlite3`), dan modul `irrigation/ml_predictor.py` (TabPFN 4-Fitur)
+Database SQLite (`db.sqlite3`), dan modul `irrigation/ml_predictor.py` (model hasil training, 4 fitur)
 di http://127.0.0.1:8000 (atau http://0.0.0.0:8000 untuk diakses ESP via Wi-Fi).
 """
 import json
@@ -13,20 +13,27 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-# Mode Machine Learning dimatikan dulu, fokus ke Manual dan Jadwal.
-# Ganti jadi True kalau mode ML sudah mau dipakai.
-ML_AKTIF = False
+from irrigation.ml_predictor import load_model, predict_irrigation
 
-if ML_AKTIF:
-    from irrigation.ml_predictor import predict_irrigation
+# Ganti jadi False untuk mematikan mode Machine learning.
+ML_AKTIF = True
+
+# Cara kerja mode ML: siram sebentar, tunggu air meresap, lalu nilai ulang.
+ML_LAMA_SIRAM = 5         # detik pompa menyala tiap kali siram
+ML_JEDA_RESAP = 30        # detik menunggu sebelum boleh siram lagi
+ML_KONFIRMASI = 3         # model harus bilang SIRAM sebanyak ini berturut-turut
+ML_MAKS_TANPA_NAIK = 5    # berhenti bila sudah siram sebanyak ini tapi tanah tidak bertambah basah
+ML_MIN_NAIK = 3.0         # kenaikan kelembapan tanah (%) yang dianggap "bertambah basah"
 
 PORT = 8000
 ESP_OFFLINE_MS = 10000  # ESP dianggap putus bila tidak ada kabar selama ini
 
 LOCK = threading.RLock()  # Mencegah pompa diubah dua permintaan sekaligus
-ESP = {"seen_ms": 0, "ip": None, "dht_ok": True}
+ESP = {"seen_ms": 0, "ip": None, "dht_ok": True, "uptime": 0, "drops": 0, "log_ms": 0}
+ML = {"error": "", "streak": 0, "next_ms": 0, "runs": 0, "soil0": 0.0, "locked": False}
 
 BASE_DIR = Path(__file__).resolve().parent
+LOG_PATH = BASE_DIR / "server_log.txt"  # Catatan server yang sedang berjalan, ditimpa tiap server dinyalakan
 DB_PATH = BASE_DIR / "db.sqlite3"
 HTML_PATH = BASE_DIR / "irrigation" / "templates" / "irrigation" / "dashboard.html"
 
@@ -107,7 +114,17 @@ def now_ms() -> int:
 
 
 def info(text: str):
-    print(f"[{time.strftime('%H:%M:%S')}] {text}", flush=True)
+    line = f"[{time.strftime('%H:%M:%S')}] {text}"
+    print(line, flush=True)
+    log_file(line)
+
+
+def log_file(line: str):
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass  # Catatan gagal ditulis tidak boleh mengganggu pompa
 
 
 def esp_online() -> bool:
@@ -115,10 +132,27 @@ def esp_online() -> bool:
 
 
 def esp_seen(ip: str):
+    now = now_ms()
     if not esp_online():
-        info(f"ESP tersambung dari {ip}")
-    ESP["seen_ms"] = now_ms()
+        lama = f" setelah {(now - ESP['seen_ms']) / 1000:.0f} detik" if ESP["seen_ms"] else ""
+        info(f"ESP tersambung dari {ip}{lama}")
+    ESP["seen_ms"] = now
     ESP["ip"] = ip
+
+
+def esp_diag(d: dict):
+    """Catat kondisi ESP supaya sebab putusnya bisa dilacak dari server_log.txt."""
+    if "uptime" not in d:
+        return
+    if d["uptime"] < ESP["uptime"]:
+        info(f"ESP RESTART, sebab: {d.get('reset', '?')}")
+    elif d.get("drops", 0) > ESP["drops"]:
+        info(f"Wi-Fi ESP sempat putus (total {d['drops']} kali), sinyal {d.get('rssi')} dBm")
+    ESP["uptime"], ESP["drops"] = d["uptime"], d.get("drops", 0)
+    if now_ms() - ESP["log_ms"] >= 15000:
+        ESP["log_ms"] = now_ms()
+        log_file(f"[{time.strftime('%H:%M:%S')}] ADC {d.get('adc')} | tanah {d.get('soil')}% | suhu {d.get('temp')} | "
+                 f"udara {d.get('rh')} | sinyal {d.get('rssi')} dBm | hidup {d['uptime']} detik | sebab nyala: {d.get('reset')}")
 
 
 def get_cfg(conn) -> dict:
@@ -157,6 +191,67 @@ def start_pump(conn, src: str, dur_sec: float, cur_soil: float, stop_at):
     info(f"POMPA NYALA ({src}) selama {dur_sec:g} detik")
 
 
+def reset_ml():
+    ML.update(streak=0, next_ms=0, runs=0, soil0=0.0, locked=False)
+
+
+def predict_for(soil: float, temp: float, rh: float, stage: str):
+    """Prediksi model, atau None bila ML nonaktif atau suhu/udara tidak terbaca."""
+    if not ML_AKTIF or not ESP["dht_ok"]:
+        return None
+    return predict_irrigation(soil, temp, rh, seedling_stage=stage)
+
+
+def run_ml(conn, cfg, soil: float, pred):
+    """Dipanggil tiap ada data sensor baru. Menyalakan pompa bila model bilang SIRAM."""
+    if cfg["mode"] != "ml" or cfg["pump_on"] or ML["locked"]:
+        return
+    if soil >= cfg["wet_limit"]:
+        ML["runs"] = 0
+    if pred is None or not pred["water"] or soil >= cfg["wet_limit"]:
+        ML["streak"] = 0
+        return
+    ML["streak"] += 1
+    now = now_ms()
+    if ML["streak"] < ML_KONFIRMASI or now < ML["next_ms"]:
+        return
+
+    ML["soil0"] = min(ML["soil0"], soil)  # kenaikan dihitung dari titik paling kering
+    if ML["runs"] == 0 or soil - ML["soil0"] >= ML_MIN_NAIK:
+        ML["runs"], ML["soil0"] = 0, soil  # tanah bertambah basah, hitung dari awal lagi
+    elif ML["runs"] >= ML_MAKS_TANPA_NAIK:
+        ML["locked"] = True
+        note = f"ML berhenti, sudah {ML['runs']} kali siram tapi tanah tidak bertambah basah"
+        add_log(conn, now, now, "ml", soil, soil, note, 1)
+        conn.commit()
+        info(note)
+        return
+
+    ML["runs"] += 1
+    ML["next_ms"] = now + (ML_LAMA_SIRAM + ML_JEDA_RESAP) * 1000
+    info(f"ML: SIRAM (peluang {pred['p'] * 100:.0f}%, tanah {soil:.1f}%)")
+    start_pump(conn, "ml", ML_LAMA_SIRAM, soil, cfg["wet_limit"])
+
+
+def ml_status(cfg, soil: float, pred) -> str:
+    """Penjelasan singkat untuk dashboard: apa yang sedang ditunggu mode ML."""
+    if ML["locked"]:
+        return (f"Berhenti demi keamanan: sudah {ML['runs']} kali siram tapi tanah tidak bertambah basah. "
+                "Cek sensor tanah, selang, dan air, lalu klik Machine learning lagi untuk melanjutkan.")
+    if pred is None:
+        return "Menunggu DHT22 terbaca, karena model butuh suhu dan kelembapan udara."
+    if cfg["pump_on"]:
+        return "Sedang menyiram."
+    if soil >= cfg["wet_limit"]:
+        return f"Tidak menyiram, tanah sudah melewati batas basah {cfg['wet_limit']}%."
+    if not pred["water"]:
+        return "Tidak menyiram, model menilai tanaman belum butuh air."
+    wait = (ML["next_ms"] - now_ms()) / 1000
+    if wait > 0:
+        return f"Menunggu air meresap, dinilai lagi dalam {wait:.0f} detik."
+    return "Model bilang SIRAM, memastikan dengan beberapa pembacaan lagi."
+
+
 def check_pump_limits(conn, cfg, cur_soil: float):
     """Matikan pompa bila durasi habis, tanah sudah basah, atau ESP putus."""
     if not cfg["pump_on"]:
@@ -177,6 +272,8 @@ def run_schedules(conn, cfg, cur_soil: float):
     for sc in json.loads(cfg["schedules_json"]):
         if not sc.get("on") or sc.get("time") != hhmm:
             continue
+        if not esp_online() and time.localtime().tm_sec < 55:
+            continue  # ESP sedang putus, tunggu dulu selama masih di menit yang sama
         cur = conn.execute(
             "INSERT OR IGNORE INTO irrigation_schedulerun (run_key) VALUES (?)",
             (f"{today} {hhmm} #{sc.get('id')}",),
@@ -333,23 +430,22 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
         with LOCK:
             esp_seen(self.client_address[0])
             ESP["dht_ok"] = payload.get("dht_ok", True) is not False
+            esp_diag(payload)
             conn = get_db()
             try:
                 stage = get_cfg(conn).get("seedling_stage") or "Flowering"
             finally:
                 conn.close()
 
-        # Prediksi di luar LOCK karena TabPFN bisa makan waktu beberapa detik
-        pred = predict_irrigation(soil, temp, rh, seedling_stage=stage) if ML_AKTIF else None
+        pred = predict_for(soil, temp, rh, stage)
 
         with LOCK:
             conn = get_db()
             try:
                 cfg = get_cfg(conn)
                 check_pump_limits(conn, cfg, soil)
-                if pred and pred["water"] and not cfg["pump_on"] and cfg["mode"] == "ml" and soil < cfg["wet_limit"]:
-                    start_pump(conn, "ml", 15, soil, cfg["wet_limit"])
-                    cfg = get_cfg(conn)
+                run_ml(conn, cfg, soil, pred)
+                cfg = get_cfg(conn)
                 now = now_ms()
                 conn.execute(
                     "INSERT INTO irrigation_sensorreading (timestamp_ms, soil, temp, rh, pump_on, ml_water, ml_prob) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -384,7 +480,7 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
 
         now = now_ms()
         stage = cfg.get("seedling_stage") or "Flowering"
-        pred = predict_irrigation(cur_soil, cur_temp, cur_rh, seedling_stage=stage) if ML_AKTIF else None
+        pred = predict_for(cur_soil, cur_temp, cur_rh, stage)
 
         rows = conn.execute("SELECT * FROM irrigation_sensorreading ORDER BY id DESC LIMIT 360").fetchall()
         hist = [
@@ -413,6 +509,9 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
             "esp_online": latest is not None and esp_online(),
             "dht_ok": ESP["dht_ok"],
             "mlEnabled": ML_AKTIF,
+            "mlError": ML["error"],
+            "mlLocked": ML["locked"],
+            "mlStatus": ml_status(cfg, cur_soil, pred) if ML_AKTIF else "",
             "cur": {"soil": cur_soil, "temp": cur_temp, "rh": cur_rh},
             "ml": pred,
             "mode": cfg["mode"],
@@ -461,11 +560,12 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
         if action == "set_mode":
             mode = data.get("mode")
             if mode == "ml" and not ML_AKTIF:
-                return "Mode Machine learning belum diaktifkan di server. Pakai Manual atau Jadwal dulu."
+                return "Mode Machine learning tidak aktif. " + (ML["error"] or "ML_AKTIF = False di server.")
             if mode not in ("manual", "jadwal", "ml"):
                 return "Mode tidak dikenal."
             stop_pump(conn, cfg, cur_soil, "Dihentikan karena mode diganti")
             update("mode", mode)
+            reset_ml()
             info(f"Mode diganti ke {mode}")
         elif action == "set_stage":
             update("seedling_stage", data.get("seedling_stage", "Flowering"))
@@ -492,17 +592,23 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if ML_AKTIF:
+        try:
+            model_name = load_model()["metadata"]["model_name"]
+        except Exception as e:  # Manual dan Jadwal harus tetap bisa jalan walau model bermasalah
+            ML_AKTIF, ML["error"] = False, f"Model gagal dimuat: {e}."
     init_db()
     try:
         server = SmartChiliServer(("0.0.0.0", PORT), SmartChiliHandler)
     except OSError:
         print(f"Port {PORT} masih dipakai. Tutup dulu jendela server yang lama, lalu jalankan lagi.", flush=True)
         raise SystemExit(1)
+    LOG_PATH.write_text(f"Server mulai {time.strftime('%Y-%m-%d %H:%M:%S')}\n", encoding="utf-8")
     print("=" * 62, flush=True)
     print("🌱 SMART CHILI IRRIGATION SERVER", flush=True)
     print(f"👉 Buka dashboard di browser : http://127.0.0.1:{PORT}", flush=True)
     print(f"👉 IP laptop ini             : {', '.join(local_ips()) or 'belum tersambung ke Wi-Fi'}", flush=True)
-    print(f"👉 Mode Machine learning     : {'aktif' if ML_AKTIF else 'nonaktif sementara (ML_AKTIF = False)'}", flush=True)
+    print(f"👉 Mode Machine learning     : {f'aktif, model {model_name}' if ML_AKTIF else 'NONAKTIF. ' + (ML['error'] or 'ML_AKTIF = False')}", flush=True)
     print("Menunggu ESP... Tekan Ctrl+C untuk berhenti.", flush=True)
     print("=" * 62, flush=True)
     threading.Thread(target=scheduler_loop, daemon=True).start()

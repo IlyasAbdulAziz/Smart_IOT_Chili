@@ -59,6 +59,9 @@ DHT dht(PIN_DHT, DHT22);
 WiFiUDP udp;
 
 String serverIp = "";
+String serverLama = "";      // dipakai lagi bila pencarian otomatis gagal
+String wifiTerakhir = "";
+int jumlahPutus = 0;
 bool pompaNyala = false;
 unsigned long pompaMatiPada = 0;
 unsigned long kabarTerakhir = 0;
@@ -96,12 +99,39 @@ void jagaPompa() {
 }
 
 // ---------------- WI-FI ----------------
+bool tungguWifi(int detik) {
+  for (int i = 0; i < detik * 4 && WiFi.status() != WL_CONNECTED; i++) {
+    delay(250);
+    if (i % 4 == 3) Serial.print(".");
+  }
+  Serial.println();
+  return WiFi.status() == WL_CONNECTED;
+}
+
+void siapkanWifi() {
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  // Matikan hemat daya Wi-Fi. Fitur ini sering bikin ESP putus-nyambung di hotspot HP.
+#if defined(ESP8266)
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+#else
+  WiFi.setSleep(false);
+#endif
+}
+
 // Huruf besar/kecil pada nama Wi-Fi tidak dipermasalahkan: ESP memindai dulu,
 // lalu memakai nama persis seperti yang dipancarkan hotspot.
 void sambungWifi() {
   pompaOff("menyambung Wi-Fi");
+  if (wifiTerakhir != "") {  // pernah tersambung: coba langsung, tanpa memindai ulang
+    jumlahPutus++;
+    Serial.print("\nWi-Fi putus, menyambung lagi ke \"" + wifiTerakhir + "\" ");
+    if (tungguWifi(4)) return;
+    WiFi.begin(wifiTerakhir.c_str(), WIFI_PASSWORD);
+    if (tungguWifi(8)) return;
+  }
   Serial.println("\nMencari Wi-Fi...");
-  WiFi.mode(WIFI_STA);
   WiFi.disconnect();
   delay(100);
 
@@ -128,14 +158,10 @@ void sambungWifi() {
 
   Serial.print("Menyambung ke \"" + target + "\" ");
   WiFi.begin(target.c_str(), WIFI_PASSWORD);
-  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) {
-    delay(500);
-    Serial.print(".");
-  }
-  Serial.println();
-  if (WiFi.status() == WL_CONNECTED) {
+  if (tungguWifi(20)) {
     Serial.print("Terhubung ke Wi-Fi! IP ESP: ");
     Serial.println(WiFi.localIP());
+    wifiTerakhir = target;
     serverIp = "";
   } else {
     Serial.println("Gagal menyambung. Cek password di wifi_rahasia.h.");
@@ -179,6 +205,11 @@ void cariServer() {
 
   if (serverIp != "") {
     Serial.println("Server ketemu: " + serverIp);
+    serverLama = serverIp;
+  } else if (serverLama != "") {
+    Serial.println("Pencarian tidak dijawab, coba lagi IP sebelumnya: " + serverLama);
+    serverIp = serverLama;
+    serverLama = "";
   } else {
     Serial.println("Server tidak ketemu. Cek: laptop di Wi-Fi yang sama, server jalan,");
     Serial.println("Python diizinkan di Windows Firewall. Atau isi SERVER_IP di wifi_rahasia.h.");
@@ -237,6 +268,14 @@ void mintaKeServer(const char* jalur, const String& isi) {
   prosesBalasan(kode, balasan);
 }
 
+String sebabNyala() {
+#if defined(ESP8266)
+  return ESP.getResetReason();
+#else
+  return "ESP32";
+#endif
+}
+
 void kirimSensor() {
   long total = 0;
   for (int i = 0; i < 10; i++) {
@@ -263,7 +302,12 @@ void kirimSensor() {
     "{\"soil\":" + String(tanah, 1) +
     ",\"temp\":" + String(suhu, 1) +
     ",\"rh\":" + String(udara, 1) +
-    ",\"dht_ok\":" + (dhtOk ? "true" : "false") + "}");
+    ",\"dht_ok\":" + (dhtOk ? "true" : "false") +
+    ",\"adc\":" + String(adc) +
+    ",\"rssi\":" + String(WiFi.RSSI()) +
+    ",\"uptime\":" + String(millis() / 1000) +
+    ",\"drops\":" + String(jumlahPutus) +
+    ",\"reset\":\"" + sebabNyala() + "\"}");
 }
 
 // ---------------- PROGRAM UTAMA ----------------
@@ -272,7 +316,9 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println("\n\n=== Smart Chili Irrigation ===");
+  Serial.println("Sebab nyala: " + sebabNyala());
   dht.begin();
+  siapkanWifi();
   sambungWifi();
 }
 

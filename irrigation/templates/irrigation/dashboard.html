@@ -281,7 +281,8 @@ td.note{white-space:normal;color:var(--ink-2)}
             <option value="Harvest">Harvest (Siap Panen)</option>
           </select>
         </div>
-        <p class="sub">Model <b>TabPFN Classification</b> membaca 4 fitur: <code>Seedling Stage</code>, <code>MOI</code> (Tanah), <code>temp</code> (Suhu), dan <code>humidity</code> (Udara). Pompa menyala saat hasilnya SIRAM (<code>result = 1</code>), lalu berhenti saat tanah mencapai batas basah.</p>
+        <p class="sub">Model membaca 4 fitur: <code>Seedling Stage</code>, <code>MOI</code> (Tanah), <code>temp</code> (Suhu), dan <code>humidity</code> (Udara). Saat hasilnya SIRAM (<code>result = 1</code>), pompa menyala sebentar, menunggu air meresap, lalu model menilai lagi. Penyiraman berhenti saat tanah mencapai batas basah.</p>
+        <p class="notice" id="ml-lock" hidden></p>
         <p class="small" id="ml-brief"></p>
       </div>
 
@@ -295,7 +296,7 @@ td.note{white-space:normal;color:var(--ink-2)}
     <!-- Keputusan ML -->
     <article class="card stack" aria-live="polite">
       <div class="rowline between">
-        <h2>Keputusan Machine Learning (TabPFN)</h2>
+        <h2>Keputusan Machine Learning</h2>
         <span class="pill off" id="ml-role"></span>
       </div>
       <div class="verdict"><strong id="ml-verdict">–</strong><code id="ml-code"></code></div>
@@ -308,7 +309,7 @@ td.note{white-space:normal;color:var(--ink-2)}
         <p class="small" style="margin-bottom:8px">Pengaruh tiap masukan pada keputusan (kiri menahan, kanan mendorong siram)</p>
         <div class="contrib" id="ml-contrib"></div>
       </div>
-      <p class="small" id="ml-engine-note">Engine aktif: TabPFN Classification (Dataset-driven multivariate classification).</p>
+      <p class="small" id="ml-engine-note">Mode simulasi memakai rumus contoh, bukan model hasil training.</p>
     </article>
   </section>
 
@@ -380,7 +381,7 @@ var SRC = {manual:'Manual', jadwal:'Jadwal', ml:'Machine learning'};
 var MODE_DESC = {
   manual:'Anda yang menyalakan dan mematikan pompa secara langsung.',
   jadwal:'Pompa menyala pada jam yang Anda tentukan (dilewati otomatis bila tanah sudah basah).',
-  ml:'Model TabPFN memutuskan kapan pompa menyala berdasarkan kombinasi 3 sensor.'
+  ml:'Model memutuskan kapan pompa menyala dari fase tumbuh, tanah, suhu, dan udara.'
 };
 var ICON = {
   good:'<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.8 8.3l2.2 2.2 4.2-4.7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -422,6 +423,9 @@ var S = {
   espOnline:false,
   dhtOk:true,
   mlEnabled:true,
+  mlError:'',
+  mlStatus:'',
+  mlLocked:false,
   schEditAt:0,
   liveML:null,
   seedlingStage:'Flowering',
@@ -453,7 +457,7 @@ function predict(r){
   var stg = STAGE_EFFECT[S.seedlingStage] || 0.20;
   var c = { soil:-0.45*(r.soil-60), temp:0.12*(r.temp-27), rh:-0.04*(r.rh-70), stage:stg };
   var z = c.soil+c.temp+c.rh+c.stage;
-  return { p:1/(1+Math.exp(-z)), c:c, water:z>=0, engine:'TabPFN (4 Fitur: Stage + MOI + Temp + RH)' };
+  return { p:1/(1+Math.exp(-z)), c:c, water:z>=0, engine:'Rumus simulasi', simulated:true };
 }
 
 /* ---------- Pompa (Simulasi) ---------- */
@@ -518,6 +522,9 @@ function syncFromServer(){
       S.mode = data.mode;
       S.dhtOk = data.dht_ok !== false;
       S.mlEnabled = data.mlEnabled !== false;
+      S.mlError = data.mlError || '';
+      S.mlStatus = data.mlStatus || '';
+      S.mlLocked = !!data.mlLocked;
       applyServerSchedules(data.schedules);
       if(data.seedlingStage){
         S.seedlingStage = data.seedlingStage;
@@ -542,7 +549,7 @@ function syncFromServer(){
         ? 'ESP Belum Tersambung'
         : (dummy ? 'ESP Terhubung · Sensor Belum Terbaca' : 'ESP & Sensor Terhubung (Live)');
       if(S.liveML && S.liveML.engine){
-        $('ml-engine-note').textContent = 'Engine Server Aktif: ' + S.liveML.engine;
+        $('ml-engine-note').textContent = 'Model aktif di server: ' + S.liveML.engine + '.';
       }
       renderControl();
       renderAll();
@@ -668,11 +675,13 @@ function renderControl(){
   Array.prototype.forEach.call($('mode-seg').children,function(b){ b.setAttribute('aria-pressed', String(b.dataset.mode===S.mode)); });
   var mlBtn = $('mode-seg').querySelector('[data-mode="ml"]');
   mlBtn.disabled = (S.source==='live' && !S.mlEnabled);
-  mlBtn.title = mlBtn.disabled ? 'Belum diaktifkan di server' : '';
+  mlBtn.title = mlBtn.disabled ? (S.mlError || 'Dimatikan di server') : '';
   $('manual-btn').disabled = (S.source==='live' && !S.espOnline && !S.pump);
   $('mode-desc').textContent = MODE_DESC[S.mode];
   ['manual','jadwal','ml'].forEach(function(m){ $('p-'+m).hidden = (m!==S.mode); });
-  $('notice').hidden = !S.notice; $('notice').textContent = S.notice;
+  var note = S.source==='sim' ? 'Ini mode simulasi, tombol di sini tidak menggerakkan pompa asli. Klik "Alat Live (ESP + Django)" di kanan atas.'
+    : (!S.espOnline ? 'ESP sedang terputus, jadi pompa belum bisa dikendalikan. Tunggu sampai tersambung lagi.' : S.notice);
+  $('notice').hidden = !note; $('notice').textContent = note;
 }
 /* Lama siram jadwal: nilai disimpan dalam menit, pilihan pendek ditulis dalam detik. */
 var DUR_SEC = [5,10,30,60,120,300,480,600,900,1200];
@@ -716,9 +725,24 @@ function renderML(){
     $('ml-p').textContent = '—';
     $('ml-fill').style.width = '0%';
     role.className = 'pill off';
-    role.textContent = 'Nonaktif sementara';
+    role.textContent = 'Nonaktif';
     $('ml-contrib').innerHTML = '<span class="small" style="grid-column:1/-1">Pompa saat ini hanya dikendalikan oleh mode Manual atau Jadwal.</span>';
-    $('ml-engine-note').textContent = 'Machine learning dimatikan di server (ML_AKTIF = False).';
+    $('ml-engine-note').textContent = S.mlError || 'Machine learning dimatikan di server (ML_AKTIF = False).';
+    return;
+  }
+
+  $('ml-lock').hidden = !(S.source==='live' && S.mlLocked);
+  $('ml-lock').textContent = S.mlLocked ? S.mlStatus : '';
+
+  if(S.source==='live' && !noEsp && !S.liveML){
+    $('ml-verdict').textContent = 'MENUNGGU DHT22';
+    $('ml-code').textContent = 'NO DATA';
+    $('ml-p').textContent = '—';
+    $('ml-fill').style.width = '0%';
+    role.className = 'pill warn';
+    role.textContent = 'Cek Kabel DHT22';
+    $('ml-contrib').innerHTML = '<span class="small" style="grid-column:1/-1">Model butuh suhu dan kelembapan udara dari DHT22 untuk memutuskan.</span>';
+    $('ml-brief').textContent = S.mlStatus;
     return;
   }
 
@@ -743,18 +767,20 @@ function renderML(){
   $('ml-p').textContent = pct+'%';
   $('ml-fill').style.width = pct+'%';
   $('ml-prob').setAttribute('aria-label','Peluang perlu disiram '+pct+' persen, ambang 50 persen');
-  if(S.mode==='ml'){ role.className='pill act'; role.textContent='Mengendalikan pompa'; }
+  if(S.mode==='ml' && S.source==='live' && S.mlLocked){ role.className='pill crit'; role.textContent='Berhenti, cek alat'; }
+  else if(S.mode==='ml'){ role.className='pill act'; role.textContent='Mengendalikan pompa'; }
   else { role.className='pill off'; role.textContent='Hanya memantau'; }
+  var full = pr.simulated ? 4 : 0.5, tiny = pr.simulated ? 0.15 : 0.02;
   var sensorRows = KEYS.map(function(k){
-    var c=pr.c[k], w=clamp(Math.abs(c)/4,0,1)*50, s=SENSORS[k];
-    var dir = Math.abs(c)<0.15 ? 'netral' : c>0 ? 'mendorong siram' : 'menahan';
+    var c=pr.c[k], w=clamp(Math.abs(c)/full,0,1)*50, s=SENSORS[k];
+    var dir = Math.abs(c)<tiny ? 'netral' : c>0 ? 'mendorong siram' : 'menahan';
     return '<span class="nm">'+s.short+' <b>'+nf1.format(r[k])+' '+s.unit+'</b></span>'+
       '<span class="cbar"><i class="'+(c>0?'pos':'neg')+'" style="width:'+w.toFixed(1)+'%"></i></span>'+
       '<span class="dir">'+dir+'</span>';
   });
   var stgC = (pr.c && pr.c.stage !== undefined) ? pr.c.stage : (STAGE_EFFECT[S.seedlingStage] || 0.20);
-  var stgW = clamp(Math.abs(stgC)/1.0, 0, 1)*50;
-  var stgDir = Math.abs(stgC)<0.10 ? 'netral' : stgC>0 ? 'mendorong siram' : 'menahan';
+  var stgW = clamp(Math.abs(stgC)/(pr.simulated ? 1 : full), 0, 1)*50;
+  var stgDir = Math.abs(stgC)<(pr.simulated ? 0.10 : tiny) ? 'netral' : stgC>0 ? 'mendorong siram' : 'menahan';
   var shortStage = S.seedlingStage.split('/')[0].trim();
   sensorRows.unshift(
     '<span class="nm">Fase <b>'+shortStage+'</b></span>'+
@@ -762,7 +788,9 @@ function renderML(){
     '<span class="dir">'+stgDir+'</span>'
   );
   $('ml-contrib').innerHTML = sensorRows.join('');
-  $('ml-brief').textContent = 'Saat ini: '+(pr.water?'SIRAM':'JANGAN SIRAM')+' dengan peluang '+pct+'%.';
+  $('ml-brief').textContent = (S.source==='live' && S.mlStatus && !S.mlLocked)
+    ? S.mlStatus + (pr.known_stage===false ? ' Fase tumbuh ini tidak ada di data latih, jadi hasilnya perkiraan.' : '')
+    : 'Saat ini: '+(pr.water?'SIRAM':'JANGAN SIRAM')+' dengan peluang '+pct+'%.';
 }
 
 /* ---------- Grafik ---------- */
@@ -913,8 +941,8 @@ $('src-switch').addEventListener('click',function(e){
     : 'Mode Simulasi aktif. Klik tombol <b>"Alat Live (ESP + Django)"</b> di kanan atas saat ingin menyambungkan pembacaan langsung dari board ESP dan server Django.';
   if(S.source==='live') syncFromServer();
   else {
-    $('ml-engine-note').textContent = 'Engine aktif: TabPFN Classification (Mode Simulasi).';
-    dirty.chart=true; dirty.log=true; renderAll();
+    $('ml-engine-note').textContent = 'Mode simulasi memakai rumus contoh, bukan model hasil training.';
+    dirty.chart=true; dirty.log=true; renderControl(); renderAll();
   }
 });
 
@@ -1020,9 +1048,10 @@ chartsEl.addEventListener('blur',function(){ S.hoverT=null; renderCharts(); });
 if(window.ResizeObserver) new ResizeObserver(function(){ renderCharts(); }).observe(chartsEl);
 else window.addEventListener('resize',renderCharts);
 
-/* Kalau ESP sudah tersambung saat halaman dibuka, langsung pakai Alat Live. */
-fetch('/api/state/').then(function(r){ return r.json(); }).then(function(d){
-  if(d.esp_online && S.source==='sim') $('src-switch').querySelector('[data-src="live"]').click();
+/* Selama server menjawab, langsung pakai Alat Live walau ESP sedang putus.
+   Simulasi hanya dipakai bila sengaja diklik, supaya tombol pompa tidak menipu. */
+fetch('/api/state/').then(function(r){ return r.json(); }).then(function(){
+  if(S.source==='sim') $('src-switch').querySelector('[data-src="live"]').click();
 }).catch(function(){});
 
 /* ---------- Mulai: isi 24 jam riwayat simulasi, lalu jalan ---------- */
