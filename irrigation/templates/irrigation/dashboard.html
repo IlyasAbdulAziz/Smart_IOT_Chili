@@ -108,6 +108,7 @@ main.wrap{display:flex;flex-direction:column;gap:18px;padding-top:20px;padding-b
 .btn.primary:hover{filter:brightness(1.08)}
 .btn.stop{border-color:var(--crit);color:var(--ink)}
 .btn.sm{padding:6px 10px;font-size:13px;border-radius:8px}
+.btn:disabled,.seg button:disabled{opacity:.45;cursor:not-allowed}
 .seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px;flex-wrap:wrap}
 .seg button{border:0;background:transparent;border-radius:9px;padding:8px 14px;font-weight:600;color:var(--ink-2);cursor:pointer}
 .seg button:hover{color:var(--ink)}
@@ -419,6 +420,9 @@ var STAGE_EFFECT = {
 var S = {
   source:'sim', // 'sim' atau 'live'
   espOnline:false,
+  dhtOk:true,
+  mlEnabled:true,
+  schEditAt:0,
   liveML:null,
   seedlingStage:'Flowering',
   t:0, speed:60, soil:70, temp:27, rh:72, nT:0, nH:0, cur:null,
@@ -512,12 +516,15 @@ function syncFromServer(){
       S.cur = data.cur;
       S.liveML = data.ml;
       S.mode = data.mode;
+      S.dhtOk = data.dht_ok !== false;
+      S.mlEnabled = data.mlEnabled !== false;
+      applyServerSchedules(data.schedules);
       if(data.seedlingStage){
         S.seedlingStage = data.seedlingStage;
         $('seedling-stage').value = S.seedlingStage;
       }
       S.wetLimit = data.wetLimit;
-      $('wet-limit').value = S.wetLimit;
+      if(document.activeElement!==$('wet-limit')) $('wet-limit').value = S.wetLimit;
       S.pump = data.pump;
       S.session = data.session;
       if(data.hist && data.hist.length >= 2){
@@ -545,6 +552,19 @@ function syncFromServer(){
     });
 }
 
+/* Jadwal yang berlaku adalah yang tersimpan di server, bukan bawaan halaman. */
+function applyServerSchedules(list){
+  if(!list || $('sch-list').contains(document.activeElement) || Date.now()-S.schEditAt<2000) return;
+  if(JSON.stringify(list)===JSON.stringify(S.schedules)) return;
+  S.schedules = list;
+  S.nextId = list.reduce(function(m,sc){ return Math.max(m, sc.id); }, 0) + 1;
+  renderSchedules();
+}
+function saveSchedules(){
+  S.schEditAt = Date.now();
+  if(S.source==='live') sendControl({action:'save_schedules', schedules:S.schedules});
+}
+
 function sendControl(payload){
   fetch('/api/control/', {
     method:'POST',
@@ -552,7 +572,14 @@ function sendControl(payload){
     body:JSON.stringify(payload)
   })
   .then(function(r){ return r.json(); })
-  .then(function(){ syncFromServer(); });
+  .then(function(data){
+    if(data.error) S.notice = data.error;
+    syncFromServer();
+  })
+  .catch(function(){
+    S.notice = 'Perintah gagal dikirim. Pastikan server di laptop masih berjalan.';
+    renderControl();
+  });
 }
 
 /* ---------- Tampilan: kartu sensor ---------- */
@@ -595,6 +622,14 @@ function renderTiles(){
       $('d-'+k).innerHTML = 'ESP sudah terhubung, tetapi kabel sensor belum terbaca di pin ESP.';
       return;
     }
+    if(S.source==='live' && !S.dhtOk && k!=='soil'){
+      $('v-'+k).textContent = '—';
+      pill.className = 'pill warn';
+      pill.innerHTML = ICON.warn + 'DHT22 Belum Terbaca';
+      $('mk-'+k).style.left = '0%';
+      $('d-'+k).innerHTML = 'Cek kabel DHT22. Mode Manual dan Jadwal tetap bisa dipakai.';
+      return;
+    }
     var st=s.status(v);
     $('v-'+k).textContent = nf1.format(v);
     pill.className='pill '+(st[0]==='good'?'':st[0]); pill.innerHTML=ICON[st[0]]+st[1];
@@ -620,7 +655,7 @@ function renderPump(){
   if(S.pump && S.session){
     var leftSec=Math.max(1,Math.ceil((S.session.endBy-S.t)/1000));
     var leftStr = leftSec < 60 ? (leftSec + ' detik') : (Math.ceil(leftSec/60) + ' menit');
-    d='Dinyalakan oleh '+SRC[S.session.src]+' pukul '+hm(S.session.start)+'. Paling lama '+leftStr+' lagi.';
+    d='Dinyalakan oleh mode '+SRC[S.session.src]+' pukul '+hm(S.session.start)+'. Paling lama '+leftStr+' lagi.';
   } else {
     var l=lastRun();
     d = l ? 'Terakhir menyala pukul '+hm(l.start)+' selama '+dur(l.end-l.start)+', dipicu '+SRC[l.src]+'.' : 'Belum ada penyiraman.';
@@ -631,16 +666,29 @@ function renderPump(){
 }
 function renderControl(){
   Array.prototype.forEach.call($('mode-seg').children,function(b){ b.setAttribute('aria-pressed', String(b.dataset.mode===S.mode)); });
+  var mlBtn = $('mode-seg').querySelector('[data-mode="ml"]');
+  mlBtn.disabled = (S.source==='live' && !S.mlEnabled);
+  mlBtn.title = mlBtn.disabled ? 'Belum diaktifkan di server' : '';
+  $('manual-btn').disabled = (S.source==='live' && !S.espOnline && !S.pump);
   $('mode-desc').textContent = MODE_DESC[S.mode];
   ['manual','jadwal','ml'].forEach(function(m){ $('p-'+m).hidden = (m!==S.mode); });
   $('notice').hidden = !S.notice; $('notice').textContent = S.notice;
+}
+/* Lama siram jadwal: nilai disimpan dalam menit, pilihan pendek ditulis dalam detik. */
+var DUR_SEC = [5,10,30,60,120,300,480,600,900,1200];
+function durOptions(min){
+  var cur=Math.round(min*60), list=DUR_SEC.slice();
+  if(list.indexOf(cur)<0){ list.push(cur); list.sort(function(a,b){return a-b;}); }
+  return list.map(function(sec){
+    return '<option value="'+(sec/60)+'"'+(sec===cur?' selected':'')+'>'+(sec%60 ? sec+' detik' : (sec/60)+' menit')+'</option>';
+  }).join('');
 }
 function renderSchedules(){
   var rows = S.schedules.slice().sort(function(a,b){return a.time<b.time?-1:1;}).map(function(sc){
     return '<div class="sch-row" data-id="'+sc.id+'">'+
       '<label><input type="checkbox" id="sch-on-'+sc.id+'" data-f="on"'+(sc.on?' checked':'')+'>Aktif</label>'+
       '<label for="sch-time-'+sc.id+'">Jam</label><input type="time" id="sch-time-'+sc.id+'" data-f="time" value="'+sc.time+'">'+
-      '<label for="sch-dur-'+sc.id+'">Lama</label><input type="number" id="sch-dur-'+sc.id+'" data-f="dur" min="1" max="'+CFG.maxRunMin+'" value="'+sc.dur+'"><span class="small">menit</span>'+
+      '<label for="sch-dur-'+sc.id+'">Lama</label><select class="in" id="sch-dur-'+sc.id+'" data-f="dur">'+durOptions(sc.dur)+'</select>'+
       '<span class="grow"></span><button class="btn sm" type="button" data-f="del" aria-label="Hapus jadwal '+sc.time.replace(':','.')+'">Hapus</button></div>';
   });
   $('sch-list').innerHTML = rows.length ? rows.join('') : '<p class="small">Belum ada jadwal. Tambahkan satu untuk memulai.</p>';
@@ -661,6 +709,18 @@ function renderML(){
   var noEsp = (S.source==='live' && !S.espOnline);
   var noSensor = (S.source==='live' && S.espOnline && isSensorDummy(S.cur));
   var role=$('ml-role');
+
+  if(S.source==='live' && !S.mlEnabled){
+    $('ml-verdict').textContent = 'BELUM AKTIF';
+    $('ml-code').textContent = 'OFF';
+    $('ml-p').textContent = '—';
+    $('ml-fill').style.width = '0%';
+    role.className = 'pill off';
+    role.textContent = 'Nonaktif sementara';
+    $('ml-contrib').innerHTML = '<span class="small" style="grid-column:1/-1">Pompa saat ini hanya dikendalikan oleh mode Manual atau Jadwal.</span>';
+    $('ml-engine-note').textContent = 'Machine learning dimatikan di server (ML_AKTIF = False).';
+    return;
+  }
 
   if(noEsp || noSensor){
     $('ml-verdict').textContent = noEsp ? 'ESP BELUM TERSAMBUNG' : 'SENSOR BELUM TERBACA';
@@ -819,8 +879,7 @@ function renderLog(){
   var n=0, ms=0;
   S.log.forEach(function(l){ if(!l.skipped && l.start>=mid){ n++; ms+=l.end-l.start; } });
   if(S.pump && S.session && S.session.start>=mid){ n++; ms+=S.t-S.session.start; }
-  var mins=Math.max(1, Math.round(ms/60000));
-  $('log-sum').textContent = n ? 'Hari ini '+n+' kali siram, total sekitar '+mins+' menit ('+nf0.format(mins*CFG.flowLpm)+' liter air).' : 'Hari ini belum ada penyiraman.';
+  $('log-sum').textContent = n ? 'Hari ini '+n+' kali siram, total '+dur(ms)+' (sekitar '+nf1.format(ms/60000*CFG.flowLpm)+' liter air).' : 'Hari ini belum ada penyiraman.';
   if(!dirty.log) return;
   var rows=S.log.slice(-12).reverse().map(function(l){
     return '<tr><td>'+dmFmt.format(new Date(l.start))+', '+hm(l.start)+'</td><td><span class="tag">'+SRC[l.src]+'</span></td>'+
@@ -850,7 +909,7 @@ $('src-switch').addEventListener('click',function(e){
   $('esp-badge').hidden = (S.source!=='live');
   $('sim-speed-wrap').hidden = (S.source==='live');
   $('foot-note').innerHTML = S.source==='live'
-    ? '<b>Mode Alat Live (ESP + Django) Aktif:</b> Data sensor dan perintah pompa tersambung langsung ke endpoint <code>/api/sensor/</code> dan model <b>TabPFN</b> di server.'
+    ? '<b>Mode Alat Live (ESP + Django) Aktif:</b> Data sensor dan perintah pompa tersambung langsung ke endpoint <code>/api/sensor/</code> di server.'
     : 'Mode Simulasi aktif. Klik tombol <b>"Alat Live (ESP + Django)"</b> di kanan atas saat ingin menyambungkan pembacaan langsung dari board ESP dan server Django.';
   if(S.source==='live') syncFromServer();
   else {
@@ -873,7 +932,8 @@ $('mode-seg').addEventListener('click',function(e){ var b=e.target.closest('butt
 $('manual-btn').addEventListener('click',function(){
   if(S.source==='live'){
     var sec = Math.max(2, Math.round(S.manualDur * 60));
-    sendControl({action:'toggle_manual', duration_sec:sec});
+    S.notice='';
+    sendControl({action:'toggle_manual', on:!S.pump, duration_sec:sec});
     return;
   }
   if(S.pump) stopPump('Dimatikan dari dashboard'); else startPump('manual', S.manualDur, null);
@@ -903,9 +963,10 @@ $('seedling-stage').addEventListener('change',function(e){
 });
 $('speed').addEventListener('change',function(e){ S.speed=+e.target.value; });
 $('sch-add').addEventListener('click',function(){
-  S.schedules.push({id:S.nextId++,time:'09:00',dur:8,on:true});
+  var next=new Date(S.t+2*60000); // jadwal baru: dua menit dari sekarang, 10 detik
+  S.schedules.push({id:S.nextId++,time:pad(next.getHours())+':'+pad(next.getMinutes()),dur:10/60,on:true});
   renderSchedules(); renderNextSchedule();
-  if(S.source==='live') sendControl({action:'save_schedules', schedules:S.schedules});
+  saveSchedules();
 });
 $('sch-list').addEventListener('change',function(e){
   var row=e.target.closest('.sch-row'); if(!row) return;
@@ -913,16 +974,16 @@ $('sch-list').addEventListener('change',function(e){
   var f=e.target.dataset.f;
   if(f==='on') sc.on=e.target.checked;
   if(f==='time' && e.target.value) sc.time=e.target.value.slice(0,5);
-  if(f==='dur'){ sc.dur=clamp(Math.round(+e.target.value||8),1,CFG.maxRunMin); e.target.value=sc.dur; }
+  if(f==='dur') sc.dur=+e.target.value;
   renderNextSchedule();
-  if(S.source==='live') sendControl({action:'save_schedules', schedules:S.schedules});
+  saveSchedules();
 });
 $('sch-list').addEventListener('click',function(e){
   if(e.target.dataset.f!=='del') return;
   var id=+e.target.closest('.sch-row').dataset.id;
   S.schedules=S.schedules.filter(function(x){return x.id!==id;});
   renderSchedules(); renderNextSchedule();
-  if(S.source==='live') sendControl({action:'save_schedules', schedules:S.schedules});
+  saveSchedules();
 });
 $('range-seg').addEventListener('click',function(e){
   var b=e.target.closest('button'); if(!b) return;
@@ -958,6 +1019,11 @@ chartsEl.addEventListener('keydown',function(e){
 chartsEl.addEventListener('blur',function(){ S.hoverT=null; renderCharts(); });
 if(window.ResizeObserver) new ResizeObserver(function(){ renderCharts(); }).observe(chartsEl);
 else window.addEventListener('resize',renderCharts);
+
+/* Kalau ESP sudah tersambung saat halaman dibuka, langsung pakai Alat Live. */
+fetch('/api/state/').then(function(r){ return r.json(); }).then(function(d){
+  if(d.esp_online && S.source==='sim') $('src-switch').querySelector('[data-src="live"]').click();
+}).catch(function(){});
 
 /* ---------- Mulai: isi 24 jam riwayat simulasi, lalu jalan ---------- */
 var now = Math.floor(Date.now()/60000)*60000;

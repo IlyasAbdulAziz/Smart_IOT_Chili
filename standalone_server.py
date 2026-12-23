@@ -5,11 +5,26 @@ Database SQLite (`db.sqlite3`), dan modul `irrigation/ml_predictor.py` (TabPFN 4
 di http://127.0.0.1:8000 (atau http://0.0.0.0:8000 untuk diakses ESP via Wi-Fi).
 """
 import json
+import os
+import socket
 import sqlite3
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from irrigation.ml_predictor import predict_irrigation
+
+# Mode Machine Learning dimatikan dulu, fokus ke Manual dan Jadwal.
+# Ganti jadi True kalau mode ML sudah mau dipakai.
+ML_AKTIF = False
+
+if ML_AKTIF:
+    from irrigation.ml_predictor import predict_irrigation
+
+PORT = 8000
+ESP_OFFLINE_MS = 10000  # ESP dianggap putus bila tidak ada kabar selama ini
+
+LOCK = threading.RLock()  # Mencegah pompa diubah dua permintaan sekaligus
+ESP = {"seen_ms": 0, "ip": None, "dht_ok": True}
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "db.sqlite3"
@@ -64,6 +79,8 @@ def init_db():
             schedules_json TEXT
         )
     """)
+    # Satu baris per jadwal yang sudah diproses, supaya tidak jalan dua kali di menit yang sama
+    c.execute("CREATE TABLE IF NOT EXISTS irrigation_schedulerun (run_key TEXT PRIMARY KEY)")
     # Pastikan kolom seedling_stage ada jika tabel sudah pernah dibuat sebelumnya
     cols = [row[1] for row in c.execute("PRAGMA table_info(irrigation_systemconfig)").fetchall()]
     if "seedling_stage" not in cols:
@@ -74,9 +91,13 @@ def init_db():
         c.execute("""
             INSERT INTO irrigation_systemconfig
             (id, mode, seedling_stage, wet_limit, pump_on, pump_src, pump_start_ms, pump_end_ms, pump_soil0, pump_stop_at, schedules_json)
-            VALUES (1, 'ml', 'Flowering', 75, 0, 'ml', 0, 0, 50.0, 75,
+            VALUES (1, 'manual', 'Flowering', 75, 0, 'ml', 0, 0, 50.0, 75,
             '[{"id":1,"time":"06:00","dur":8,"on":true},{"id":2,"time":"12:00","dur":8,"on":true},{"id":3,"time":"17:00","dur":8,"on":true}]')
         """)
+    if not ML_AKTIF:
+        c.execute("UPDATE irrigation_systemconfig SET mode = 'manual' WHERE id = 1 AND mode = 'ml'")
+    # Pompa selalu mulai dari keadaan mati saat server baru dinyalakan
+    c.execute("UPDATE irrigation_systemconfig SET pump_on = 0, pump_stop_at = NULL WHERE id = 1")
     conn.commit()
     conn.close()
 
@@ -85,7 +106,164 @@ def now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def info(text: str):
+    print(f"[{time.strftime('%H:%M:%S')}] {text}", flush=True)
+
+
+def esp_online() -> bool:
+    return now_ms() - ESP["seen_ms"] < ESP_OFFLINE_MS
+
+
+def esp_seen(ip: str):
+    if not esp_online():
+        info(f"ESP tersambung dari {ip}")
+    ESP["seen_ms"] = now_ms()
+    ESP["ip"] = ip
+
+
+def get_cfg(conn) -> dict:
+    return dict(conn.execute("SELECT * FROM irrigation_systemconfig WHERE id = 1").fetchone())
+
+
+def latest_reading(conn):
+    return conn.execute("SELECT * FROM irrigation_sensorreading ORDER BY id DESC LIMIT 1").fetchone()
+
+
+def add_log(conn, start, end, src, soil0, soil1, note, skipped=0):
+    conn.execute(
+        "INSERT INTO irrigation_irrigationlog (start_ms, end_ms, src, soil0, soil1, note, skipped) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (start, end, src, soil0, soil1, note, skipped),
+    )
+
+
+def stop_pump(conn, cfg, cur_soil: float, note: str):
+    if not cfg["pump_on"]:
+        return
+    now = now_ms()
+    add_log(conn, cfg["pump_start_ms"] or now, now, cfg["pump_src"], cfg["pump_soil0"], cur_soil, note)
+    conn.execute("UPDATE irrigation_systemconfig SET pump_on = 0, pump_stop_at = NULL WHERE id = 1")
+    conn.commit()
+    cfg["pump_on"] = 0
+    info(f"POMPA MATI: {note}")
+
+
+def start_pump(conn, src: str, dur_sec: float, cur_soil: float, stop_at):
+    now = now_ms()
+    conn.execute(
+        "UPDATE irrigation_systemconfig SET pump_on = 1, pump_src = ?, pump_start_ms = ?, pump_end_ms = ?, pump_soil0 = ?, pump_stop_at = ? WHERE id = 1",
+        (src, now, now + int(dur_sec * 1000), cur_soil, stop_at),
+    )
+    conn.commit()
+    info(f"POMPA NYALA ({src}) selama {dur_sec:g} detik")
+
+
+def check_pump_limits(conn, cfg, cur_soil: float):
+    """Matikan pompa bila durasi habis, tanah sudah basah, atau ESP putus."""
+    if not cfg["pump_on"]:
+        return
+    if cfg["pump_stop_at"] is not None and cur_soil >= cfg["pump_stop_at"]:
+        stop_pump(conn, cfg, cur_soil, f"Tanah mencapai batas basah {cfg['pump_stop_at']}%")
+    elif now_ms() >= cfg["pump_end_ms"]:
+        stop_pump(conn, cfg, cur_soil, "Waktu habis, mati otomatis" if cfg["pump_src"] == "manual" else "Durasi selesai")
+    elif not esp_online():
+        stop_pump(conn, cfg, cur_soil, "ESP terputus, pompa dimatikan")
+
+
+def run_schedules(conn, cfg, cur_soil: float):
+    """Jalankan jadwal yang jamnya sama dengan jam laptop sekarang (mode Jadwal saja)."""
+    if cfg["mode"] != "jadwal":
+        return
+    today, hhmm = time.strftime("%Y-%m-%d"), time.strftime("%H:%M")
+    for sc in json.loads(cfg["schedules_json"]):
+        if not sc.get("on") or sc.get("time") != hhmm:
+            continue
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO irrigation_schedulerun (run_key) VALUES (?)",
+            (f"{today} {hhmm} #{sc.get('id')}",),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            continue  # sudah diproses di menit ini
+
+        note = None
+        if not esp_online():
+            note = "Dilewati, ESP tidak tersambung"
+        elif cur_soil >= cfg["wet_limit"]:
+            note = f"Dilewati, tanah sudah {cur_soil:.1f}%".replace(".", ",")
+        elif cfg["pump_on"]:
+            note = "Dilewati, pompa masih menyala"
+        if note:
+            now = now_ms()
+            add_log(conn, now, now, "jadwal", cur_soil, cur_soil, note, 1)
+            conn.commit()
+            info(f"JADWAL {hhmm}: {note}")
+            continue
+
+        info(f"JADWAL {hhmm} dijalankan")
+        start_pump(conn, "jadwal", float(sc.get("dur", 1)) * 60, cur_soil, cfg["wet_limit"])
+        cfg.update(get_cfg(conn))
+
+
+def scheduler_loop():
+    """Cek jadwal dan batas pompa setiap setengah detik, walau dashboard ditutup."""
+    was_online = False
+    while True:
+        try:
+            with LOCK:
+                conn = get_db()
+                try:
+                    cfg = get_cfg(conn)
+                    row = latest_reading(conn)
+                    soil = row["soil"] if row else 0.0
+                    check_pump_limits(conn, cfg, soil)
+                    run_schedules(conn, cfg, soil)
+                finally:
+                    conn.close()
+            online = esp_online()
+            if was_online and not online:
+                info("ESP terputus")
+            was_online = online
+        except Exception as e:
+            info(f"Scheduler error: {e}")
+        time.sleep(0.5)
+
+
+def discovery_loop():
+    """Jawab ESP yang mencari server lewat UDP, supaya IP laptop tidak perlu diketik di kode ESP."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.bind(("0.0.0.0", PORT))
+    except OSError as e:
+        info(f"Pencarian otomatis tidak aktif ({e}). Isi SERVER_IP di wifi_rahasia.h dengan IP laptop.")
+        return
+    while True:
+        try:
+            data, addr = sock.recvfrom(64)
+            if data.startswith(b"SMART_CHILI?"):
+                sock.sendto(f"SMART_CHILI {PORT}".encode(), addr)
+                info(f"ESP mencari server dari {addr[0]}, dijawab")
+        except OSError:
+            time.sleep(0.2)
+
+
+def local_ips():
+    try:
+        ips = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+    except OSError:
+        ips = set()
+    return sorted(ip for ip in ips if not ip.startswith("127."))
+
+
+class SmartChiliServer(ThreadingHTTPServer):
+    daemon_threads = True
+    # Di Windows, opsi ini membuat dua server bisa memakai port yang sama tanpa error
+    allow_reuse_address = os.name != "nt"
+
+
 class SmartChiliHandler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass  # Permintaan rutin tiap detik tidak dicetak, yang penting dicetak lewat info()
+
     def _send_json(self, data, status=200):
         raw = json.dumps(data).encode("utf-8")
         self.send_response(status)
@@ -108,6 +286,10 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
             self._handle_state()
             return
 
+        if self.path.startswith("/api/pump"):
+            self._handle_pump()
+            return
+
         self.send_error(404, "Not Found")
 
     def do_POST(self):
@@ -124,24 +306,19 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
 
         self.send_error(404, "Not Found")
 
-    def _stop_pump(self, conn, cfg, cur_soil: float, note: str):
-        if not cfg["pump_on"]:
-            return
-        now = now_ms()
-        conn.execute(
-            "INSERT INTO irrigation_irrigationlog (start_ms, end_ms, src, soil0, soil1, note, skipped) VALUES (?, ?, ?, ?, ?, ?, 0)",
-            (cfg["pump_start_ms"] or now, now, cfg["pump_src"], cfg["pump_soil0"], cur_soil, note),
-        )
-        conn.execute("UPDATE irrigation_systemconfig SET pump_on = 0, pump_stop_at = NULL WHERE id = 1")
-        conn.commit()
+    def _pump_reply(self, cfg) -> dict:
+        """Perintah pompa untuk ESP. left_ms = sisa waktu nyala, dihitung mundur juga oleh ESP."""
+        on = bool(cfg["pump_on"])
+        return {"pump": on, "left_ms": max(0, cfg["pump_end_ms"] - now_ms()) if on else 0}
 
-    def _start_pump(self, conn, src: str, dur_sec: int, cur_soil: float, stop_at):
-        now = now_ms()
-        conn.execute(
-            "UPDATE irrigation_systemconfig SET pump_on = 1, pump_src = ?, pump_start_ms = ?, pump_end_ms = ?, pump_soil0 = ?, pump_stop_at = ? WHERE id = 1",
-            (src, now, now + int(dur_sec * 1000), cur_soil, stop_at),
-        )
-        conn.commit()
+    def _handle_pump(self):
+        with LOCK:
+            esp_seen(self.client_address[0])
+            conn = get_db()
+            try:
+                self._send_json(self._pump_reply(get_cfg(conn)))
+            finally:
+                conn.close()
 
     def _handle_sensor(self, body: str):
         try:
@@ -153,68 +330,69 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
             self._send_json({"error": str(e)}, status=400)
             return
 
-        now = now_ms()
-        conn = get_db()
-        cfg = dict(conn.execute("SELECT * FROM irrigation_systemconfig WHERE id = 1").fetchone())
-        stage = cfg.get("seedling_stage") or "Flowering"
-        pred = predict_irrigation(soil, temp, rh, seedling_stage=stage)
+        with LOCK:
+            esp_seen(self.client_address[0])
+            ESP["dht_ok"] = payload.get("dht_ok", True) is not False
+            conn = get_db()
+            try:
+                stage = get_cfg(conn).get("seedling_stage") or "Flowering"
+            finally:
+                conn.close()
 
-        if cfg["pump_on"]:
-            if cfg["pump_stop_at"] is not None and soil >= cfg["pump_stop_at"]:
-                self._stop_pump(conn, cfg, soil, f"Tanah mencapai batas basah {cfg['pump_stop_at']}%")
-                cfg["pump_on"] = 0
-            elif now >= cfg["pump_end_ms"]:
-                self._stop_pump(conn, cfg, soil, "Waktu habis, mati otomatis" if cfg["pump_src"] == "manual" else "Durasi siklus selesai")
-                cfg["pump_on"] = 0
+        # Prediksi di luar LOCK karena TabPFN bisa makan waktu beberapa detik
+        pred = predict_irrigation(soil, temp, rh, seedling_stage=stage) if ML_AKTIF else None
 
-        if not cfg["pump_on"] and cfg["mode"] == "ml":
-            if pred["water"] and soil < cfg["wet_limit"]:
-                self._start_pump(conn, "ml", 15, soil, cfg["wet_limit"])
-                cfg["pump_on"] = 1
+        with LOCK:
+            conn = get_db()
+            try:
+                cfg = get_cfg(conn)
+                check_pump_limits(conn, cfg, soil)
+                if pred and pred["water"] and not cfg["pump_on"] and cfg["mode"] == "ml" and soil < cfg["wet_limit"]:
+                    start_pump(conn, "ml", 15, soil, cfg["wet_limit"])
+                    cfg = get_cfg(conn)
+                now = now_ms()
+                conn.execute(
+                    "INSERT INTO irrigation_sensorreading (timestamp_ms, soil, temp, rh, pump_on, ml_water, ml_prob) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (now, soil, temp, rh, 1 if cfg["pump_on"] else 0, 1 if pred and pred["water"] else 0, pred["p"] if pred else 0.0),
+                )
+                conn.commit()
+            finally:
+                conn.close()
 
-        conn.execute(
-            "INSERT INTO irrigation_sensorreading (timestamp_ms, soil, temp, rh, pump_on, ml_water, ml_prob) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (now, soil, temp, rh, 1 if cfg["pump_on"] else 0, 1 if pred["water"] else 0, pred["p"]),
-        )
-        conn.commit()
-        conn.close()
-
-        self._send_json({
+        reply = {
             "ok": True,
-            "pump": bool(cfg["pump_on"]),
+            **self._pump_reply(cfg),
             "mode": cfg["mode"],
             "seedling_stage": stage,
             "wet_limit": cfg["wet_limit"],
-            "ml_water": pred["water"],
-            "ml_prob": pred["p"],
-            "engine": pred["engine"],
             "timestamp": now,
-        })
+        }
+        if pred:
+            reply.update({"ml_water": pred["water"], "ml_prob": pred["p"], "engine": pred["engine"]})
+        self._send_json(reply)
 
-    def _handle_state(self):
-        now = now_ms()
+    def _handle_state(self, error: str = ""):
         conn = get_db()
-        cfg = dict(conn.execute("SELECT * FROM irrigation_systemconfig WHERE id = 1").fetchone())
-        latest = conn.execute("SELECT * FROM irrigation_sensorreading ORDER BY timestamp_ms DESC LIMIT 1").fetchone()
+        with LOCK:
+            cfg = get_cfg(conn)
+            latest = latest_reading(conn)
+            cur_soil = latest["soil"] if latest else 65.0
+            cur_temp = latest["temp"] if latest else 27.5
+            cur_rh = latest["rh"] if latest else 70.0
+            check_pump_limits(conn, cfg, cur_soil)
+            cfg = get_cfg(conn)
 
-        cur_soil = latest["soil"] if latest else 65.0
-        cur_temp = latest["temp"] if latest else 27.5
-        cur_rh = latest["rh"] if latest else 70.0
-
-        if cfg["pump_on"] and now >= cfg["pump_end_ms"]:
-            self._stop_pump(conn, cfg, cur_soil, "Waktu habis, mati otomatis")
-            cfg = dict(conn.execute("SELECT * FROM irrigation_systemconfig WHERE id = 1").fetchone())
-
+        now = now_ms()
         stage = cfg.get("seedling_stage") or "Flowering"
-        pred = predict_irrigation(cur_soil, cur_temp, cur_rh, seedling_stage=stage)
+        pred = predict_irrigation(cur_soil, cur_temp, cur_rh, seedling_stage=stage) if ML_AKTIF else None
 
-        rows = conn.execute("SELECT * FROM irrigation_sensorreading ORDER BY timestamp_ms DESC LIMIT 360").fetchall()
+        rows = conn.execute("SELECT * FROM irrigation_sensorreading ORDER BY id DESC LIMIT 360").fetchall()
         hist = [
             {"t": r["timestamp_ms"], "soil": r["soil"], "temp": r["temp"], "rh": r["rh"], "pump": r["pump_on"]}
             for r in reversed(rows)
         ]
 
-        log_rows = conn.execute("SELECT * FROM irrigation_irrigationlog ORDER BY start_ms DESC LIMIT 20").fetchall()
+        log_rows = conn.execute("SELECT * FROM irrigation_irrigationlog ORDER BY id DESC LIMIT 20").fetchall()
         logs = [
             {
                 "start": l["start_ms"],
@@ -229,10 +407,12 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
         ]
         conn.close()
 
-        esp_online = (latest is not None) and ((now - latest["timestamp_ms"]) < 15000)
         self._send_json({
             "now": now,
-            "esp_online": esp_online,
+            "error": error,
+            "esp_online": latest is not None and esp_online(),
+            "dht_ok": ESP["dht_ok"],
+            "mlEnabled": ML_AKTIF,
             "cur": {"soil": cur_soil, "temp": cur_temp, "rh": cur_rh},
             "ml": pred,
             "mode": cfg["mode"],
@@ -252,50 +432,82 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
         })
 
     def _handle_control(self, body: str):
-        data = json.loads(body)
-        conn = get_db()
-        cfg = dict(conn.execute("SELECT * FROM irrigation_systemconfig WHERE id = 1").fetchone())
-        latest = conn.execute("SELECT * FROM irrigation_sensorreading ORDER BY timestamp_ms DESC LIMIT 1").fetchone()
+        try:
+            data = json.loads(body)
+        except ValueError as e:
+            self._send_json({"error": str(e)}, status=400)
+            return
+
+        error = ""
+        with LOCK:
+            conn = get_db()
+            try:
+                error = self._apply_control(conn, data)
+                conn.commit()
+            finally:
+                conn.close()
+        self._handle_state(error)
+
+    def _apply_control(self, conn, data: dict) -> str:
+        """Jalankan perintah dashboard. Mengembalikan pesan error, atau teks kosong bila berhasil."""
+        cfg = get_cfg(conn)
+        latest = latest_reading(conn)
         cur_soil = latest["soil"] if latest else 65.0
-
         action = data.get("action")
-        if action == "set_mode":
-            if cfg["pump_on"]:
-                self._stop_pump(conn, cfg, cur_soil, "Dihentikan karena mode diganti")
-            conn.execute("UPDATE irrigation_systemconfig SET mode = ? WHERE id = 1", (data.get("mode", "ml"),))
-            conn.commit()
-        elif action == "set_stage":
-            conn.execute("UPDATE irrigation_systemconfig SET seedling_stage = ? WHERE id = 1", (data.get("seedling_stage", "Flowering"),))
-            conn.commit()
-        elif action == "toggle_manual":
-            dur_sec = int(data.get("duration_sec", 5))
-            if cfg["pump_on"]:
-                self._stop_pump(conn, cfg, cur_soil, "Dimatikan dari dashboard")
-            else:
-                self._start_pump(conn, "manual", dur_sec, cur_soil, None)
-        elif action == "emergency_stop":
-            self._stop_pump(conn, cfg, cur_soil, "Dihentikan darurat dari dashboard")
-            conn.execute("UPDATE irrigation_systemconfig SET mode = 'manual' WHERE id = 1")
-            conn.commit()
-        elif action == "set_wet_limit":
-            wl = max(60, min(90, int(data.get("wet_limit", 75))))
-            conn.execute("UPDATE irrigation_systemconfig SET wet_limit = ? WHERE id = 1", (wl,))
-            conn.commit()
-        elif action == "save_schedules":
-            conn.execute("UPDATE irrigation_systemconfig SET schedules_json = ? WHERE id = 1", (json.dumps(data.get("schedules", [])),))
-            conn.commit()
 
-        conn.close()
-        self._handle_state()
+        def update(column, value):
+            conn.execute(f"UPDATE irrigation_systemconfig SET {column} = ? WHERE id = 1", (value,))
+
+        if action == "set_mode":
+            mode = data.get("mode")
+            if mode == "ml" and not ML_AKTIF:
+                return "Mode Machine learning belum diaktifkan di server. Pakai Manual atau Jadwal dulu."
+            if mode not in ("manual", "jadwal", "ml"):
+                return "Mode tidak dikenal."
+            stop_pump(conn, cfg, cur_soil, "Dihentikan karena mode diganti")
+            update("mode", mode)
+            info(f"Mode diganti ke {mode}")
+        elif action == "set_stage":
+            update("seedling_stage", data.get("seedling_stage", "Flowering"))
+        elif action == "toggle_manual":
+            # "on" dikirim dashboard supaya klik ganda tidak menghasilkan perintah terbalik
+            want_on = data.get("on", not cfg["pump_on"])
+            if not want_on:
+                stop_pump(conn, cfg, cur_soil, "Dimatikan dari dashboard")
+            elif not cfg["pump_on"]:
+                if not esp_online():
+                    return "ESP belum tersambung, jadi pompa tidak bisa dinyalakan."
+                start_pump(conn, "manual", max(1, min(1200, int(data.get("duration_sec", 5)))), cur_soil, None)
+        elif action == "emergency_stop":
+            stop_pump(conn, cfg, cur_soil, "Dihentikan darurat dari dashboard")
+            update("mode", "manual")
+        elif action == "set_wet_limit":
+            update("wet_limit", max(60, min(90, int(data.get("wet_limit", 75)))))
+        elif action == "save_schedules":
+            update("schedules_json", json.dumps(data.get("schedules", [])))
+            info("Jadwal disimpan: " + (", ".join(
+                f"{sc['time']} ({float(sc['dur']) * 60:.0f} detik)" for sc in data.get("schedules", []) if sc.get("on")
+            ) or "tidak ada yang aktif"))
+        return ""
 
 
 if __name__ == "__main__":
     init_db()
-    host, port = "0.0.0.0", 8000
+    try:
+        server = SmartChiliServer(("0.0.0.0", PORT), SmartChiliHandler)
+    except OSError:
+        print(f"Port {PORT} masih dipakai. Tutup dulu jendela server yang lama, lalu jalankan lagi.", flush=True)
+        raise SystemExit(1)
     print("=" * 62, flush=True)
-    print("🌱 SMART CHILI IRRIGATION SERVER (Django + TabPFN 4-Feature API)", flush=True)
-    print(f"👉 Buka Dashboard di Browser : http://127.0.0.1:{port}", flush=True)
-    print(f"👉 Atau lewat IP Wi-Fi Laptop: http://192.168.18.205:{port}", flush=True)
-    print(f"👉 Endpoint untuk Board ESP  : http://192.168.18.205:{port}/api/sensor/", flush=True)
+    print("🌱 SMART CHILI IRRIGATION SERVER", flush=True)
+    print(f"👉 Buka dashboard di browser : http://127.0.0.1:{PORT}", flush=True)
+    print(f"👉 IP laptop ini             : {', '.join(local_ips()) or 'belum tersambung ke Wi-Fi'}", flush=True)
+    print(f"👉 Mode Machine learning     : {'aktif' if ML_AKTIF else 'nonaktif sementara (ML_AKTIF = False)'}", flush=True)
+    print("Menunggu ESP... Tekan Ctrl+C untuk berhenti.", flush=True)
     print("=" * 62, flush=True)
-    ThreadingHTTPServer((host, port), SmartChiliHandler).serve_forever()
+    threading.Thread(target=scheduler_loop, daemon=True).start()
+    threading.Thread(target=discovery_loop, daemon=True).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Server dihentikan.", flush=True)
