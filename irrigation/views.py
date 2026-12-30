@@ -151,10 +151,14 @@ def _run_schedules(cfg: SystemConfig, cur_soil: float):
     now_dt = datetime.now(WIB)
     today = now_dt.strftime("%Y-%m-%d")
     hhmm = now_dt.strftime("%H:%M")
+    wday = now_dt.weekday()  # 0=Sen .. 6=Min
     now = _now_ms()
     online = _esp_online(cfg, now)
 
     for sc in json.loads(cfg.schedules_json):
+        days = sc.get("days")
+        if days and wday not in days:
+            continue
         if not sc.get("on") or sc.get("time") != hhmm:
             continue
         if not online and now_dt.second < 55:

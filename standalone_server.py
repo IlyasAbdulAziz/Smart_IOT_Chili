@@ -269,7 +269,11 @@ def run_schedules(conn, cfg, cur_soil: float):
     if cfg["mode"] != "jadwal":
         return
     today, hhmm = time.strftime("%Y-%m-%d"), time.strftime("%H:%M")
+    wday = time.localtime().tm_wday  # 0=Sen .. 6=Min
     for sc in json.loads(cfg["schedules_json"]):
+        days = sc.get("days")
+        if days and wday not in days:
+            continue
         if not sc.get("on") or sc.get("time") != hhmm:
             continue
         if not esp_online() and time.localtime().tm_sec < 55:

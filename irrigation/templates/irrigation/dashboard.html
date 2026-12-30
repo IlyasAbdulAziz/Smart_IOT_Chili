@@ -8,8 +8,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
 <style>
-/* Layout: pita hijau tua (warna deck tim) di atas, lalu ringkasan 4 kartu,
-   kontrol + keputusan ML berdampingan, riwayat sensor, catatan penyiraman. */
 :root{
   color-scheme:light;
   --bg:#F1F5F0; --surface:#FFFFFF; --surface-2:#F5F8F4;
@@ -50,23 +48,17 @@ button,select,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--act);outline-offset:2px}
 .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
 
-/* Pita atas */
+/* Header */
 .band{background:var(--band);color:var(--band-ink)}
 .band-in{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between;padding-top:18px;padding-bottom:18px}
 .brandblk{display:flex;gap:14px;align-items:center}
 .ring{width:26px;height:26px;border-radius:50%;border:7px solid var(--lime);flex:none}
 .band h1{font-family:var(--font-display);font-weight:700;font-size:24px;letter-spacing:-.01em;line-height:1.15}
 .band p{font-size:13px;opacity:.82}
-.simctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;font-size:13px}
-.src-switch{display:inline-flex;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:3px;gap:3px}
-.src-switch button{border:0;background:transparent;color:#fff;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;cursor:pointer;opacity:.8}
-.src-switch button[aria-pressed="true"]{background:var(--lime);color:#0B2A18;opacity:1}
-.esp-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:4px 11px;font-size:12px;font-weight:600}
+.hdr-right{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;font-size:13px}
+.esp-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:600}
 .esp-dot{width:8px;height:8px;border-radius:50%;background:#fab219}
 .esp-badge.online .esp-dot{background:#22c55e;box-shadow:0 0 8px #22c55e}
-.simctl label{opacity:.82}
-.simctl select{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:8px;padding:5px 8px}
-.simctl select option{color:#0F2219;background:#fff}
 .clock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}
 .clock span{font-size:12px;opacity:.82}
 .clock b{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -80,7 +72,7 @@ main.wrap{display:flex;flex-direction:column;gap:18px;padding-top:20px;padding-b
 
 /* Kartu ringkasan */
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.tile{display:flex;flex-direction:column;gap:10px;min-width:0}
+.tile{display:flex;flex-direction:column;gap:12px;min-width:0}
 .tile-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .tile-name{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px;color:var(--ink-2)}
 .val{font-size:44px;font-weight:700;line-height:1;letter-spacing:-.02em}
@@ -92,7 +84,6 @@ main.wrap{display:flex;flex-direction:column;gap:18px;padding-top:20px;padding-b
 .meter .target{position:absolute;top:-1px;bottom:-1px;background:color-mix(in srgb,var(--good) 30%,var(--surface));border-radius:2px}
 .meter .mark{position:absolute;top:-5px;width:6px;height:16px;margin-left:-3px;border-radius:3px;background:var(--ink);box-shadow:0 0 0 2px var(--surface)}
 .scale{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:-4px}
-.tile .small b{color:var(--ink-2);font-weight:600}
 
 .pumpstate{display:flex;align-items:center;gap:12px}
 .dot{width:16px;height:16px;border-radius:50%;background:var(--axis);flex:none}
@@ -125,9 +116,13 @@ input[type="checkbox"]{width:17px;height:17px;accent-color:var(--brand)}
 .panelbox{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .notice{border-left:4px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--surface));padding:9px 12px;border-radius:6px;font-size:13.5px}
 .sch{display:flex;flex-direction:column;gap:8px}
-.sch-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
-.sch-row label{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
-.sch-row .grow{flex:1}
+.sch-row{display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.sch-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.sch-top label{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
+.sch-top .grow{flex:1}
+.day-pills{display:flex;flex-wrap:wrap;gap:5px}
+.day-pills button{border:1px solid var(--line);background:var(--surface-2);color:var(--muted);border-radius:7px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer}
+.day-pills button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
 .guard{border-top:1px solid var(--line);padding-top:12px;font-size:13.5px;color:var(--ink-2)}
 
 /* Kartu ML */
@@ -177,7 +172,6 @@ tr:last-child td{border-bottom:0}
 td.note{white-space:normal;color:var(--ink-2)}
 .logwrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
 .tag{display:inline-block;border:1px solid var(--axis);border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600}
-.foot{color:var(--ink-2);font-size:13px;max-width:88ch}
 
 @media (max-width:1020px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:540px){.tiles{grid-template-columns:minmax(0,1fr)}.wrap{padding:0 16px}.val{font-size:38px}.clock{align-items:flex-start}}
@@ -193,20 +187,8 @@ td.note{white-space:normal;color:var(--ink-2)}
         <p>Smart Agriculture · Tim Denger Azan Kok Lanjut Pidato</p>
       </div>
     </div>
-    <div class="simctl">
-      <div class="src-switch" role="group" aria-label="Sumber data" id="src-switch">
-        <button type="button" data-src="sim" aria-pressed="true">Data Simulasi</button>
-        <button type="button" data-src="live" aria-pressed="false">Alat Live (ESP + Django)</button>
-      </div>
-      <span class="esp-badge" id="esp-badge" hidden><i class="esp-dot"></i><span id="esp-status-txt">Menunggu ESP...</span></span>
-      <span id="sim-speed-wrap">
-        <label for="speed">Kecepatan</label>
-        <select id="speed">
-          <option value="1">Waktu nyata</option>
-          <option value="60" selected>1 menit / dtk</option>
-          <option value="600">10 menit / dtk</option>
-        </select>
-      </span>
+    <div class="hdr-right">
+      <span class="esp-badge" id="esp-badge"><i class="esp-dot"></i><span id="esp-status-txt">Menunggu ESP...</span></span>
       <div class="clock"><span id="clk-d"></span><b id="clk-t"></b></div>
     </div>
   </div>
@@ -240,24 +222,22 @@ td.note{white-space:normal;color:var(--ink-2)}
           <button type="button" data-mode="ml" aria-pressed="true">Machine learning</button>
         </div>
       </div>
-      <p class="sub" id="mode-desc"></p>
       <p class="notice" id="notice" hidden></p>
 
       <div class="panelbox" id="p-manual" hidden>
         <div class="rowline">
           <button class="btn primary" id="manual-btn" type="button">Nyalakan pompa</button>
-          <label for="manual-dur" class="sub">Mati sendiri setelah</label>
+          <label for="manual-dur" class="sub">Durasi</label>
           <select id="manual-dur" class="in">
-            <option value="0.05">3 detik (Demo Meja)</option>
-            <option value="0.0833" selected>5 detik (Demo Meja)</option>
-            <option value="0.1667">10 detik (Demo Meja)</option>
+            <option value="0.05">3 detik</option>
+            <option value="0.0833" selected>5 detik</option>
+            <option value="0.1667">10 detik</option>
             <option value="0.5">30 detik</option>
             <option value="5">5 menit</option>
             <option value="10">10 menit</option>
             <option value="15">15 menit</option>
           </select>
         </div>
-        <p class="small">Pada mode ini pompa hanya menyala bila Anda menekan tombol. Gunakan durasi detik saat praktek di meja kelas agar pot tidak banjir.</p>
       </div>
 
       <div class="panelbox" id="p-jadwal" hidden>
@@ -270,18 +250,17 @@ td.note{white-space:normal;color:var(--ink-2)}
 
       <div class="panelbox" id="p-ml" hidden>
         <div class="rowline between">
-          <label for="seedling-stage" class="sub"><b>Fase Tumbuh Cabai (<code>Seedling Stage</code>):</b></label>
+          <label for="seedling-stage" class="sub"><b>Fase Cabai</b></label>
           <select id="seedling-stage" class="in">
             <option value="Seedling Stage">Seedling Stage (Bibit Awal)</option>
             <option value="Vegetative Growth / Root or Tuber Development">Vegetative Growth (Tumbuh Daun/Akar)</option>
             <option value="Flowering" selected>Flowering (Berbunga)</option>
             <option value="Pollination">Pollination (Penyerbukan)</option>
-            <option value="Fruit/Grain/Bulb Formation">Fruit Formation (Pembentukan Buah Cabai)</option>
-            <option value="Maturation">Maturation (Pematangan Cabai)</option>
+            <option value="Fruit/Grain/Bulb Formation">Fruit Formation (Pembentukan Buah)</option>
+            <option value="Maturation">Maturation (Pematangan)</option>
             <option value="Harvest">Harvest (Siap Panen)</option>
           </select>
         </div>
-        <p class="sub">Model membaca 4 fitur: <code>Seedling Stage</code>, <code>MOI</code> (Tanah), <code>temp</code> (Suhu), dan <code>humidity</code> (Udara). Saat hasilnya SIRAM (<code>result = 1</code>), pompa menyala sebentar, menunggu air meresap, lalu model menilai lagi. Penyiraman berhenti saat tanah mencapai batas basah.</p>
         <p class="notice" id="ml-lock" hidden></p>
         <p class="small" id="ml-brief"></p>
       </div>
@@ -289,7 +268,6 @@ td.note{white-space:normal;color:var(--ink-2)}
       <div class="guard rowline">
         <label for="wet-limit">Batas tanah basah</label>
         <input type="number" id="wet-limit" min="60" max="90" step="1" value="75"> %
-        <span class="small">Pada mode Jadwal dan Machine learning, pompa berhenti di angka ini dan jadwal dilewati bila tanah sudah sebasah itu.</span>
       </div>
     </article>
 
@@ -301,25 +279,19 @@ td.note{white-space:normal;color:var(--ink-2)}
       </div>
       <div class="verdict"><strong id="ml-verdict">–</strong><code id="ml-code"></code></div>
       <div>
-        <div class="rowline between small" style="margin-bottom:6px"><span>Peluang tanaman perlu disiram (<code>predict_proba</code>)</span><b id="ml-p" style="color:var(--ink);font-size:14px"></b></div>
+        <div class="rowline between small" style="margin-bottom:6px"><span>Peluang siram</span><b id="ml-p" style="color:var(--ink);font-size:14px"></b></div>
         <div class="prob" role="img" id="ml-prob" aria-label=""><i id="ml-fill"></i><u title="Ambang 50%"></u></div>
-        <div class="scale" style="margin-top:6px"><span>0%</span><span>ambang 50%</span><span>100%</span></div>
+        <div class="scale" style="margin-top:6px"><span>0%</span><span>50%</span><span>100%</span></div>
       </div>
-      <div>
-        <p class="small" style="margin-bottom:8px">Pengaruh tiap masukan pada keputusan (kiri menahan, kanan mendorong siram)</p>
-        <div class="contrib" id="ml-contrib"></div>
-      </div>
-      <p class="small" id="ml-engine-note">Mode simulasi memakai rumus contoh, bukan model hasil training.</p>
+      <div class="contrib" id="ml-contrib"></div>
+      <p class="small" id="ml-engine-note"></p>
     </article>
   </section>
 
   <!-- Riwayat -->
   <section class="card stack">
     <div class="rowline between">
-      <div>
-        <h2>Riwayat sensor</h2>
-        <p class="sub" id="hist-sub"></p>
-      </div>
+      <h2>Riwayat sensor</h2>
       <div class="rowline">
         <div class="seg sm" role="group" aria-label="Rentang waktu" id="range-seg">
           <button type="button" data-range="60" aria-pressed="false">1 jam</button>
@@ -330,11 +302,11 @@ td.note{white-space:normal;color:var(--ink-2)}
       </div>
     </div>
     <div class="legend">
-      <span><i class="sw-target"></i>Rentang target</span>
-      <span><i class="sw-pump"></i>Pompa menyala</span>
+      <span><i class="sw-target"></i>Target</span>
+      <span><i class="sw-pump"></i>Pompa aktif</span>
     </div>
-    <div id="charts" tabindex="0" aria-label="Grafik riwayat tiga sensor. Tekan panah kiri atau kanan untuk membaca nilai per waktu.">
-      <div id="charts-svg"></div>
+    <div id="charts" tabindex="0" aria-label="Grafik riwayat tiga sensor.">
+      <div id="charts-svg"><p class="small">Menunggu data riwayat sensor...</p></div>
       <div class="tip" id="tip" hidden></div>
     </div>
     <div class="tablewrap" id="tbl-wrap" hidden>
@@ -347,7 +319,7 @@ td.note{white-space:normal;color:var(--ink-2)}
 
   <!-- Catatan -->
   <section class="card stack">
-    <div>
+    <div class="rowline between">
       <h2>Catatan penyiraman</h2>
       <p class="sub" id="log-sum"></p>
     </div>
@@ -358,16 +330,12 @@ td.note{white-space:normal;color:var(--ink-2)}
       </table>
     </div>
   </section>
-
-  <p class="foot" id="foot-note">Mode Simulasi aktif. Klik tombol <b>"Alat Live (ESP + Django)"</b> di kanan atas saat ingin menyambungkan pembacaan langsung dari board ESP dan server Django.</p>
 </main>
 
 <script>
 (function(){
 'use strict';
 
-/* ---------- Konfigurasi ---------- */
-var CFG = { flowLpm: 2, maxRunMin: 20, pumpGain: 1.8 };
 var SENSORS = {
   soil:{label:'Kelembapan tanah', short:'Tanah', unit:'%', min:0, max:100, lo:60, hi:80, step:10,
     status:function(v){return v<45?['crit','Sangat kering']:v<60?['warn','Kering']:v<=80?['good','Ideal']:['warn','Terlalu basah'];}},
@@ -377,144 +345,43 @@ var SENSORS = {
     status:function(v){return v<50?['warn','Sangat kering']:v<60?['warn','Kering']:v<=85?['good','Ideal']:['warn','Sangat lembap'];}}
 };
 var KEYS = ['soil','temp','rh'];
+var DAYS = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
+var ALL_DAYS = [0,1,2,3,4,5,6];
 var SRC = {manual:'Manual', jadwal:'Jadwal', ml:'Machine learning'};
-var MODE_DESC = {
-  manual:'Anda yang menyalakan dan mematikan pompa secara langsung.',
-  jadwal:'Pompa menyala pada jam yang Anda tentukan (dilewati otomatis bila tanah sudah basah).',
-  ml:'Model memutuskan kapan pompa menyala dari fase tumbuh, tanah, suhu, dan udara.'
-};
 var ICON = {
   good:'<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.8 8.3l2.2 2.2 4.2-4.7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   warn:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2l7.3 13H.7z" fill="currentColor"/><path d="M8 6.2v4" stroke="#0b0b0b" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="12.3" r=".95" fill="#0b0b0b"/></svg>',
   crit:'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.2" y="1.2" width="13.6" height="13.6" rx="3.6" fill="currentColor"/><path d="M8 4.3v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.6" r="1" fill="#fff"/></svg>'
 };
 
-/* ---------- Util ---------- */
 function $(id){return document.getElementById(id);}
 var nf1 = new Intl.NumberFormat('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1});
-var nf0 = new Intl.NumberFormat('id-ID',{maximumFractionDigits:0});
 var dayFmt = new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long'});
 var dmFmt = new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short'});
 function pad(n){return String(n).padStart(2,'0');}
 function hm(t){var d=new Date(t);return pad(d.getHours())+'.'+pad(d.getMinutes());}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
-function r1(v){return Math.round(v*10)/10;}
-function gauss(){var u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
 function dur(ms){
   var sec=Math.max(1,Math.round(ms/1000));
   if(sec<60) return sec+' dtk';
-  var m=Math.round(sec/60);
-  var h=Math.floor(m/60);
+  var m=Math.round(sec/60), h=Math.floor(m/60);
   return h?(h+' jam '+(m%60)+' mnt'):(m+' mnt');
 }
 
-/* ---------- Keadaan ---------- */
-var STAGE_EFFECT = {
-  'Seedling Stage': 0.15,
-  'Vegetative Growth / Root or Tuber Development': 0.25,
-  'Flowering': 0.45,
-  'Pollination': 0.35,
-  'Fruit/Grain/Bulb Formation': 0.40,
-  'Maturation': -0.15,
-  'Harvest': -0.35
-};
 var S = {
-  source:'sim', // 'sim' atau 'live'
-  espOnline:false,
-  dhtOk:true,
-  mlEnabled:true,
-  mlError:'',
-  mlStatus:'',
-  mlLocked:false,
-  schEditAt:0,
-  liveML:null,
-  seedlingStage:'Flowering',
-  t:0, speed:60, soil:70, temp:27, rh:72, nT:0, nH:0, cur:null,
-  pump:false, session:null, mode:'ml', manualDur:0.0833, wetLimit:75,
-  schedules:[{id:1,time:'06:00',dur:8,on:true},{id:2,time:'12:00',dur:8,on:true},{id:3,time:'17:00',dur:8,on:true}],
-  nextId:4, hist:[], log:[], range:1440, hoverT:null, showTable:false, notice:''
+  espOnline:false, dhtOk:true, mlEnabled:true, mlError:'', mlStatus:'', mlLocked:false,
+  schEditAt:0, liveML:null, seedlingStage:'Flowering',
+  t:Date.now(), cur:{soil:0,temp:0,rh:0},
+  pump:false, session:null, mode:'manual', manualDur:0.0833, wetLimit:75,
+  schedules:[], nextId:1, hist:[], log:[], range:1440, hoverT:null, showTable:false, notice:''
 };
 var dirty = {chart:true, log:true};
 var G = null;
 
-/* ---------- Model lingkungan (simulasi) ---------- */
-function stepEnv(dtMin){
-  var d=new Date(S.t), h=d.getHours()+d.getMinutes()/60+d.getSeconds()/3600, sq=Math.sqrt(dtMin);
-  S.nT += -0.05*S.nT*dtMin + 0.10*sq*gauss();
-  S.nH += -0.05*S.nH*dtMin + 0.30*sq*gauss();
-  S.temp = 27 + 5.5*Math.sin((h-9)/24*2*Math.PI) + S.nT;
-  S.rh = clamp(72 - 2.2*(S.temp-27) + S.nH, 35, 98);
-  var evap = 0.015 + 0.004*Math.max(0,S.temp-20)*(1.2-S.rh/100);
-  S.soil = clamp(S.soil + ((S.pump?CFG.pumpGain:0) - evap)*dtMin, 5, 96);
-}
-function measure(){
-  S.cur = { soil:r1(clamp(S.soil+gauss()*0.2,0,100)), temp:r1(S.temp+gauss()*0.06), rh:r1(clamp(S.rh+gauss()*0.3,0,100)) };
-}
-
-/* ---------- Prediksi ML ---------- */
-function predict(r){
-  if(S.source==='live' && S.liveML) return S.liveML;
-  var stg = STAGE_EFFECT[S.seedlingStage] || 0.20;
-  var c = { soil:-0.45*(r.soil-60), temp:0.12*(r.temp-27), rh:-0.04*(r.rh-70), stage:stg };
-  var z = c.soil+c.temp+c.rh+c.stage;
-  return { p:1/(1+Math.exp(-z)), c:c, water:z>=0, engine:'Rumus simulasi', simulated:true };
-}
-
-/* ---------- Pompa (Simulasi) ---------- */
-function startPump(src, minutes, stopAt){
-  if(S.pump) return;
-  S.pump = true;
-  S.session = { src:src, start:S.t, endBy:S.t+Math.min(minutes,CFG.maxRunMin)*60000, soil0:S.cur.soil, stopAt:stopAt };
-}
-function stopPump(note){
-  if(!S.pump) return;
-  var s=S.session;
-  S.log.push({ start:s.start, end:S.t, src:s.src, soil0:s.soil0, soil1:S.cur.soil, note:note });
-  S.pump=false; S.session=null; dirty.log=true;
-}
-function skipLog(src, note){
-  S.log.push({ start:S.t, end:S.t, src:src, soil0:S.cur.soil, soil1:S.cur.soil, note:note, skipped:true });
-  dirty.log=true;
-}
-
-/* ---------- Jalannya waktu (Simulasi) ---------- */
-function onMinute(){
-  S.hist.push({ t:S.t, soil:S.cur.soil, temp:S.cur.temp, rh:S.cur.rh, pump:S.pump?1:0 });
-  if(S.hist.length>1441) S.hist.shift();
-  dirty.chart=true;
-  if(S.mode==='jadwal'){
-    var d=new Date(S.t), now=pad(d.getHours())+':'+pad(d.getMinutes());
-    S.schedules.forEach(function(sc){
-      if(!sc.on || sc.time!==now) return;
-      if(S.cur.soil>=S.wetLimit) skipLog('jadwal','Dilewati, tanah sudah '+nf1.format(S.cur.soil)+'%');
-      else if(!S.pump) startPump('jadwal', sc.dur, S.wetLimit);
-    });
-  } else if(S.mode==='ml'){
-    if(!S.pump && predict(S.cur).water) startPump('ml', CFG.maxRunMin, S.wetLimit);
-  }
-}
-function advance(sec){
-  while(sec>0){
-    var toB = 60 - (Math.floor(S.t/1000)%60);
-    var chunk = Math.min(sec,toB);
-    stepEnv(chunk/60);
-    S.t += chunk*1000; sec -= chunk;
-    measure();
-    if(S.pump){
-      if(S.session.stopAt!=null && S.cur.soil>=S.session.stopAt) stopPump('Tanah mencapai batas basah '+S.session.stopAt+'%');
-      else if(S.t>=S.session.endBy) stopPump(S.session.src==='manual'?'Waktu habis, mati otomatis':'Durasi selesai');
-    }
-    if(S.t%60000===0) onMinute();
-  }
-}
-
-/* ---------- Komunikasi Live Server Django ---------- */
 function syncFromServer(){
-  if(S.source!=='live') return;
   fetch('/api/state/')
     .then(function(res){ return res.json(); })
     .then(function(data){
-      if(S.source!=='live') return;
       S.t = data.now;
       S.espOnline = !!data.esp_online;
       S.cur = data.cur;
@@ -547,29 +414,32 @@ function syncFromServer(){
       badge.className = 'esp-badge' + ((S.espOnline && !dummy) ? ' online' : '');
       $('esp-status-txt').textContent = !S.espOnline
         ? 'ESP Belum Tersambung'
-        : (dummy ? 'ESP Terhubung · Sensor Belum Terbaca' : 'ESP & Sensor Terhubung (Live)');
-      if(S.liveML && S.liveML.engine){
-        $('ml-engine-note').textContent = 'Model aktif di server: ' + S.liveML.engine + '.';
-      }
+        : (dummy ? 'ESP Terhubung · Sensor Belum Terbaca' : 'ESP & Sensor Terhubung');
+      $('ml-engine-note').textContent = (S.liveML && S.liveML.engine) ? ('Model: ' + S.liveML.engine) : '';
       renderControl();
       renderAll();
     })
     .catch(function(){
-      $('esp-status-txt').textContent = 'Server Django Offline';
+      $('esp-status-txt').textContent = 'Server Offline';
     });
 }
 
-/* Jadwal yang berlaku adalah yang tersimpan di server, bukan bawaan halaman. */
+function normDays(days){
+  return (Array.isArray(days) && days.length) ? days : ALL_DAYS.slice();
+}
 function applyServerSchedules(list){
   if(!list || $('sch-list').contains(document.activeElement) || Date.now()-S.schEditAt<2000) return;
-  if(JSON.stringify(list)===JSON.stringify(S.schedules)) return;
-  S.schedules = list;
-  S.nextId = list.reduce(function(m,sc){ return Math.max(m, sc.id); }, 0) + 1;
+  var normalized = list.map(function(sc){
+    return {id:sc.id, time:sc.time, dur:sc.dur, on:!!sc.on, days:normDays(sc.days)};
+  });
+  if(JSON.stringify(normalized)===JSON.stringify(S.schedules)) return;
+  S.schedules = normalized;
+  S.nextId = normalized.reduce(function(m,sc){ return Math.max(m, sc.id); }, 0) + 1;
   renderSchedules();
 }
 function saveSchedules(){
   S.schEditAt = Date.now();
-  if(S.source==='live') sendControl({action:'save_schedules', schedules:S.schedules});
+  sendControl({action:'save_schedules', schedules:S.schedules});
 }
 
 function sendControl(payload){
@@ -584,12 +454,11 @@ function sendControl(payload){
     syncFromServer();
   })
   .catch(function(){
-    S.notice = 'Perintah gagal dikirim. Pastikan server di laptop masih berjalan.';
+    S.notice = 'Perintah gagal dikirim ke server.';
     renderControl();
   });
 }
 
-/* ---------- Tampilan: kartu sensor ---------- */
 function buildTiles(){
   KEYS.forEach(function(k){
     var s=SENSORS[k], span=s.max-s.min;
@@ -597,75 +466,54 @@ function buildTiles(){
       '<div class="tile-head"><span class="tile-name"><i class="key" style="background:var(--'+k+')"></i>'+s.label+'</span><span class="pill" id="st-'+k+'"></span></div>'+
       '<div class="val"><span id="v-'+k+'"></span><span class="unit">'+s.unit+'</span></div>'+
       '<div class="meter" role="img" id="m-'+k+'"><span class="target" style="left:'+((s.lo-s.min)/span*100)+'%;width:'+((s.hi-s.lo)/span*100)+'%"></span><span class="mark" id="mk-'+k+'"></span></div>'+
-      '<div class="scale"><span>'+s.min+'</span><span>target '+s.lo+' sampai '+s.hi+' '+s.unit+'</span><span>'+s.max+'</span></div>'+
-      '<p class="small" id="d-'+k+'"></p>';
+      '<div class="scale"><span>'+s.min+'</span><span>target '+s.lo+'–'+s.hi+' '+s.unit+'</span><span>'+s.max+'</span></div>';
   });
 }
 function isSensorDummy(r){
   if(!r) return true;
-  // Jika masih angka fallback bawaan ESP saat sensor belum dicolok (100.0, 28.0, 70.0)
   return (r.soil === 100 && r.temp === 28 && r.rh === 70);
 }
 function renderTiles(){
-  var past = S.hist.length>60 ? S.hist[S.hist.length-61] : null;
-  var noEsp = (S.source==='live' && !S.espOnline);
-  var noSensor = (S.source==='live' && S.espOnline && isSensorDummy(S.cur));
-
+  var noEsp = !S.espOnline;
+  var noSensor = S.espOnline && isSensorDummy(S.cur);
   KEYS.forEach(function(k){
     var s=SENSORS[k], v=S.cur[k], pill=$('st-'+k);
     if(noEsp){
       $('v-'+k).textContent = '—';
       pill.className = 'pill crit';
-      pill.innerHTML = ICON.crit + 'ESP Belum Tersambung';
+      pill.innerHTML = ICON.crit + 'Offline';
       $('mk-'+k).style.left = '0%';
-      $('d-'+k).innerHTML = 'Menunggu koneksi Wi-Fi dari board ESP...';
       return;
     }
-    if(noSensor){
+    if(noSensor || (!S.dhtOk && k!=='soil')){
       $('v-'+k).textContent = '—';
       pill.className = 'pill warn';
-      pill.innerHTML = ICON.warn + 'Sensor Belum Terbaca';
+      pill.innerHTML = ICON.warn + 'Belum Terbaca';
       $('mk-'+k).style.left = '0%';
-      $('d-'+k).innerHTML = 'ESP sudah terhubung, tetapi kabel sensor belum terbaca di pin ESP.';
-      return;
-    }
-    if(S.source==='live' && !S.dhtOk && k!=='soil'){
-      $('v-'+k).textContent = '—';
-      pill.className = 'pill warn';
-      pill.innerHTML = ICON.warn + 'DHT22 Belum Terbaca';
-      $('mk-'+k).style.left = '0%';
-      $('d-'+k).innerHTML = 'Cek kabel DHT22. Mode Manual dan Jadwal tetap bisa dipakai.';
       return;
     }
     var st=s.status(v);
     $('v-'+k).textContent = nf1.format(v);
     pill.className='pill '+(st[0]==='good'?'':st[0]); pill.innerHTML=ICON[st[0]]+st[1];
     $('mk-'+k).style.left = clamp((v-s.min)/(s.max-s.min)*100,0,100)+'%';
-    $('m-'+k).setAttribute('aria-label', s.label+' '+nf1.format(v)+' '+s.unit+', target '+s.lo+' sampai '+s.hi);
-    var txt='';
-    if(past){
-      var df=v-past[k];
-      txt = Math.abs(df)<0.3 ? 'Stabil dalam 1 jam terakhir' : (df>0?'▲ Naik ':'▼ Turun ')+'<b>'+nf1.format(Math.abs(df))+' '+s.unit+'</b> dalam 1 jam terakhir';
-    }
-    $('d-'+k).innerHTML = txt;
+    $('m-'+k).setAttribute('aria-label', s.label+' '+nf1.format(v)+' '+s.unit);
   });
 }
 
-/* ---------- Tampilan: pompa dan kontrol ---------- */
 function lastRun(){ for(var i=S.log.length-1;i>=0;i--) if(!S.log[i].skipped) return S.log[i]; return null; }
 function renderPump(){
   $('pump-state').className = 'pumpstate'+(S.pump?' on':'');
   $('pump-val').textContent = S.pump?'Menyala':'Mati';
-  $('pump-mode').textContent = 'Mode '+SRC[S.mode];
+  $('pump-mode').textContent = SRC[S.mode];
   $('pump-stop').hidden = !S.pump;
   var d;
   if(S.pump && S.session){
     var leftSec=Math.max(1,Math.ceil((S.session.endBy-S.t)/1000));
     var leftStr = leftSec < 60 ? (leftSec + ' detik') : (Math.ceil(leftSec/60) + ' menit');
-    d='Dinyalakan oleh mode '+SRC[S.session.src]+' pukul '+hm(S.session.start)+'. Paling lama '+leftStr+' lagi.';
+    d = 'Sisa ' + leftStr;
   } else {
     var l=lastRun();
-    d = l ? 'Terakhir menyala pukul '+hm(l.start)+' selama '+dur(l.end-l.start)+', dipicu '+SRC[l.src]+'.' : 'Belum ada penyiraman.';
+    d = l ? 'Terakhir ' + hm(l.start) + ' (' + dur(l.end-l.start) + ')' : 'Belum ada penyiraman';
   }
   $('pump-detail').textContent = d;
   $('manual-btn').textContent = S.pump?'Matikan pompa':'Nyalakan pompa';
@@ -674,16 +522,14 @@ function renderPump(){
 function renderControl(){
   Array.prototype.forEach.call($('mode-seg').children,function(b){ b.setAttribute('aria-pressed', String(b.dataset.mode===S.mode)); });
   var mlBtn = $('mode-seg').querySelector('[data-mode="ml"]');
-  mlBtn.disabled = (S.source==='live' && !S.mlEnabled);
-  mlBtn.title = mlBtn.disabled ? (S.mlError || 'Dimatikan di server') : '';
-  $('manual-btn').disabled = (S.source==='live' && !S.espOnline && !S.pump);
-  $('mode-desc').textContent = MODE_DESC[S.mode];
+  mlBtn.disabled = !S.mlEnabled;
+  mlBtn.title = mlBtn.disabled ? (S.mlError || 'Nonaktif') : '';
+  $('manual-btn').disabled = (!S.espOnline && !S.pump);
   ['manual','jadwal','ml'].forEach(function(m){ $('p-'+m).hidden = (m!==S.mode); });
-  var note = S.source==='sim' ? 'Ini mode simulasi, tombol di sini tidak menggerakkan pompa asli. Klik "Alat Live (ESP + Django)" di kanan atas.'
-    : (!S.espOnline ? 'ESP sedang terputus, jadi pompa belum bisa dikendalikan. Tunggu sampai tersambung lagi.' : S.notice);
+  var note = !S.espOnline ? 'ESP belum tersambung.' : S.notice;
   $('notice').hidden = !note; $('notice').textContent = note;
 }
-/* Lama siram jadwal: nilai disimpan dalam menit, pilihan pendek ditulis dalam detik. */
+
 var DUR_SEC = [5,10,30,60,120,300,480,600,900,1200];
 function durOptions(min){
   var cur=Math.round(min*60), list=DUR_SEC.slice();
@@ -694,93 +540,106 @@ function durOptions(min){
 }
 function renderSchedules(){
   var rows = S.schedules.slice().sort(function(a,b){return a.time<b.time?-1:1;}).map(function(sc){
+    var days = normDays(sc.days);
+    var dayBtns = DAYS.map(function(lbl, idx){
+      return '<button type="button" data-f="day" data-day="'+idx+'" aria-pressed="'+(days.indexOf(idx)>=0)+'">'+lbl+'</button>';
+    }).join('');
     return '<div class="sch-row" data-id="'+sc.id+'">'+
-      '<label><input type="checkbox" id="sch-on-'+sc.id+'" data-f="on"'+(sc.on?' checked':'')+'>Aktif</label>'+
-      '<label for="sch-time-'+sc.id+'">Jam</label><input type="time" id="sch-time-'+sc.id+'" data-f="time" value="'+sc.time+'">'+
-      '<label for="sch-dur-'+sc.id+'">Lama</label><select class="in" id="sch-dur-'+sc.id+'" data-f="dur">'+durOptions(sc.dur)+'</select>'+
-      '<span class="grow"></span><button class="btn sm" type="button" data-f="del" aria-label="Hapus jadwal '+sc.time.replace(':','.')+'">Hapus</button></div>';
+      '<div class="sch-top">'+
+        '<label><input type="checkbox" id="sch-on-'+sc.id+'" data-f="on"'+(sc.on?' checked':'')+'>Aktif</label>'+
+        '<label for="sch-time-'+sc.id+'">Jam</label><input type="time" id="sch-time-'+sc.id+'" data-f="time" value="'+sc.time+'">'+
+        '<label for="sch-dur-'+sc.id+'">Lama</label><select class="in" id="sch-dur-'+sc.id+'" data-f="dur">'+durOptions(sc.dur)+'</select>'+
+        '<span class="grow"></span><button class="btn sm" type="button" data-f="del">Hapus</button>'+
+      '</div>'+
+      '<div class="day-pills" role="group" aria-label="Hari aktif">'+dayBtns+'</div>'+
+    '</div>';
   });
-  $('sch-list').innerHTML = rows.length ? rows.join('') : '<p class="small">Belum ada jadwal. Tambahkan satu untuk memulai.</p>';
+  $('sch-list').innerHTML = rows.length ? rows.join('') : '<p class="small">Belum ada jadwal.</p>';
 }
 function renderNextSchedule(){
-  var best=null;
+  var best=null, bestDay='';
   S.schedules.forEach(function(sc){
     if(!sc.on) return;
-    var p=sc.time.split(':'), d=new Date(S.t); d.setHours(+p[0],+p[1],0,0);
-    var t=d.getTime(); if(t<=S.t) t+=86400000;
-    if(best===null||t<best) best=t;
+    var days = normDays(sc.days), p=sc.time.split(':');
+    for(var offset=0; offset<7; offset++){
+      var d=new Date(S.t + offset*86400000);
+      d.setHours(+p[0],+p[1],0,0);
+      var wday = (d.getDay()+6)%7; // 0=Sen .. 6=Min
+      if(days.indexOf(wday)<0) continue;
+      var t=d.getTime();
+      if(t<=S.t) continue;
+      if(best===null || t<best){ best=t; bestDay=DAYS[wday]; }
+      break;
+    }
   });
-  $('sch-next').textContent = best===null ? 'Tidak ada jadwal aktif.' : 'Berikutnya pukul '+hm(best)+', '+dur(best-S.t)+' lagi.';
+  $('sch-next').textContent = best===null ? 'Tidak ada jadwal aktif' : 'Berikutnya '+bestDay+' '+hm(best)+' ('+dur(best-S.t)+')';
 }
 
-/* ---------- Tampilan: ML ---------- */
 function renderML(){
-  var noEsp = (S.source==='live' && !S.espOnline);
-  var noSensor = (S.source==='live' && S.espOnline && isSensorDummy(S.cur));
+  var noEsp = !S.espOnline;
+  var noSensor = S.espOnline && isSensorDummy(S.cur);
   var role=$('ml-role');
 
-  if(S.source==='live' && !S.mlEnabled){
-    $('ml-verdict').textContent = 'BELUM AKTIF';
+  if(!S.mlEnabled){
+    $('ml-verdict').textContent = 'NONAKTIF';
     $('ml-code').textContent = 'OFF';
     $('ml-p').textContent = '—';
     $('ml-fill').style.width = '0%';
     role.className = 'pill off';
     role.textContent = 'Nonaktif';
-    $('ml-contrib').innerHTML = '<span class="small" style="grid-column:1/-1">Pompa saat ini hanya dikendalikan oleh mode Manual atau Jadwal.</span>';
-    $('ml-engine-note').textContent = S.mlError || 'Machine learning dimatikan di server (ML_AKTIF = False).';
+    $('ml-contrib').innerHTML = '';
+    $('ml-engine-note').textContent = S.mlError || '';
     return;
   }
 
-  $('ml-lock').hidden = !(S.source==='live' && S.mlLocked);
+  $('ml-lock').hidden = !S.mlLocked;
   $('ml-lock').textContent = S.mlLocked ? S.mlStatus : '';
 
-  if(S.source==='live' && !noEsp && !S.liveML){
+  if(!noEsp && !S.liveML){
     $('ml-verdict').textContent = 'MENUNGGU DHT22';
     $('ml-code').textContent = 'NO DATA';
     $('ml-p').textContent = '—';
     $('ml-fill').style.width = '0%';
     role.className = 'pill warn';
-    role.textContent = 'Cek Kabel DHT22';
-    $('ml-contrib').innerHTML = '<span class="small" style="grid-column:1/-1">Model butuh suhu dan kelembapan udara dari DHT22 untuk memutuskan.</span>';
+    role.textContent = 'Cek DHT22';
+    $('ml-contrib').innerHTML = '';
     $('ml-brief').textContent = S.mlStatus;
     return;
   }
 
   if(noEsp || noSensor){
-    $('ml-verdict').textContent = noEsp ? 'ESP BELUM TERSAMBUNG' : 'SENSOR BELUM TERBACA';
-    $('ml-code').textContent = noEsp ? 'OFFLINE' : 'NO SENSOR DATA';
+    $('ml-verdict').textContent = noEsp ? 'ESP OFFLINE' : 'SENSOR BELUM TERBACA';
+    $('ml-code').textContent = noEsp ? 'OFFLINE' : 'NO DATA';
     $('ml-p').textContent = '—';
     $('ml-fill').style.width = '0%';
     role.className = 'pill warn';
-    role.textContent = noEsp ? 'Menunggu ESP' : 'Cek Kabel Sensor';
-    $('ml-contrib').innerHTML = '<span class="small" style="grid-column:1/-1">' +
-      (noEsp ? 'Nyala/colokkan board ESP ke Wi-Fi untuk mulai membaca data sensor secara langsung.'
-             : 'Board ESP sudah terhubung ke server, namun sensor Tanah (A0) / DHT22 (D4) belum mengirimkan pembacaan asli.') +
-      '</span>';
-    $('ml-brief').textContent = noEsp ? 'Status: Menunggu board ESP terhubung ke server.' : 'Status: Menunggu pembacaan sensor dari pin ESP.';
+    role.textContent = noEsp ? 'Menunggu ESP' : 'Cek Sensor';
+    $('ml-contrib').innerHTML = '';
+    $('ml-brief').textContent = '';
     return;
   }
 
-  var r=S.cur, pr=predict(r), pct=Math.round(pr.p*100);
+  var r=S.cur, pr=S.liveML, pct=Math.round(pr.p*100);
   $('ml-verdict').textContent = pr.water?'SIRAM':'JANGAN SIRAM';
   $('ml-code').textContent = pr.water?'WATER':'DO NOT WATER';
   $('ml-p').textContent = pct+'%';
   $('ml-fill').style.width = pct+'%';
-  $('ml-prob').setAttribute('aria-label','Peluang perlu disiram '+pct+' persen, ambang 50 persen');
-  if(S.mode==='ml' && S.source==='live' && S.mlLocked){ role.className='pill crit'; role.textContent='Berhenti, cek alat'; }
-  else if(S.mode==='ml'){ role.className='pill act'; role.textContent='Mengendalikan pompa'; }
-  else { role.className='pill off'; role.textContent='Hanya memantau'; }
-  var full = pr.simulated ? 4 : 0.5, tiny = pr.simulated ? 0.15 : 0.02;
+  $('ml-prob').setAttribute('aria-label','Peluang siram '+pct+' persen');
+  if(S.mode==='ml' && S.mlLocked){ role.className='pill crit'; role.textContent='Berhenti'; }
+  else if(S.mode==='ml'){ role.className='pill act'; role.textContent='Aktif'; }
+  else { role.className='pill off'; role.textContent='Memantau'; }
+
+  var full = 0.5, tiny = 0.02;
   var sensorRows = KEYS.map(function(k){
     var c=pr.c[k], w=clamp(Math.abs(c)/full,0,1)*50, s=SENSORS[k];
-    var dir = Math.abs(c)<tiny ? 'netral' : c>0 ? 'mendorong siram' : 'menahan';
+    var dir = Math.abs(c)<tiny ? 'netral' : c>0 ? 'siram' : 'tahan';
     return '<span class="nm">'+s.short+' <b>'+nf1.format(r[k])+' '+s.unit+'</b></span>'+
       '<span class="cbar"><i class="'+(c>0?'pos':'neg')+'" style="width:'+w.toFixed(1)+'%"></i></span>'+
       '<span class="dir">'+dir+'</span>';
   });
-  var stgC = (pr.c && pr.c.stage !== undefined) ? pr.c.stage : (STAGE_EFFECT[S.seedlingStage] || 0.20);
-  var stgW = clamp(Math.abs(stgC)/(pr.simulated ? 1 : full), 0, 1)*50;
-  var stgDir = Math.abs(stgC)<(pr.simulated ? 0.10 : tiny) ? 'netral' : stgC>0 ? 'mendorong siram' : 'menahan';
+  var stgC = (pr.c && pr.c.stage !== undefined) ? pr.c.stage : 0;
+  var stgW = clamp(Math.abs(stgC)/full, 0, 1)*50;
+  var stgDir = Math.abs(stgC)<tiny ? 'netral' : stgC>0 ? 'siram' : 'tahan';
   var shortStage = S.seedlingStage.split('/')[0].trim();
   sensorRows.unshift(
     '<span class="nm">Fase <b>'+shortStage+'</b></span>'+
@@ -788,12 +647,9 @@ function renderML(){
     '<span class="dir">'+stgDir+'</span>'
   );
   $('ml-contrib').innerHTML = sensorRows.join('');
-  $('ml-brief').textContent = (S.source==='live' && S.mlStatus && !S.mlLocked)
-    ? S.mlStatus + (pr.known_stage===false ? ' Fase tumbuh ini tidak ada di data latih, jadi hasilnya perkiraan.' : '')
-    : 'Saat ini: '+(pr.water?'SIRAM':'JANGAN SIRAM')+' dengan peluang '+pct+'%.';
+  $('ml-brief').textContent = (S.mlStatus && !S.mlLocked) ? S.mlStatus : '';
 }
 
-/* ---------- Grafik ---------- */
 var ML=36, MR=54;
 function yDomain(k,pts){
   var s=SENSORS[k], mn=Infinity, mx=-Infinity, i;
@@ -819,7 +675,7 @@ function panel(k,pts,t0,t1,W,last,hp){
   function Y(v){return mT+(d.hi-v)/(d.hi-d.lo)*ph;}
   var lastP=pts[pts.length-1];
   var o='<div class="panel"><div class="ptitle"><i class="key" style="background:var(--'+k+')"></i>'+s.label+'<span class="u">'+s.unit+'</span></div>'+
-    '<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+s.label+' selama '+rangeLabel()+', terakhir '+nf1.format(lastP[k])+' '+s.unit+'">';
+    '<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img">';
   o+='<rect class="tband" x="'+ML+'" y="'+Y(s.hi).toFixed(1)+'" width="'+pw+'" height="'+(Y(s.lo)-Y(s.hi)).toFixed(1)+'"/>';
   d.ticks.forEach(function(v){
     o+='<line class="grid" x1="'+ML+'" x2="'+(ML+pw)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'"/>'+
@@ -857,7 +713,6 @@ function panel(k,pts,t0,t1,W,last,hp){
   }
   return o+'</svg></div>';
 }
-function rangeLabel(){ return S.range===60?'1 jam terakhir':S.range===360?'6 jam terakhir':'24 jam terakhir'; }
 function hoverPoint(pts){
   if(S.hoverT===null||!pts.length) return null;
   var best=pts[0], bd=Math.abs(pts[0].t-S.hoverT);
@@ -877,7 +732,6 @@ function renderCharts(){
   G={t0:t0,t1:t1,pw:W-ML-MR,pts:pts};
   var hp=hoverPoint(pts);
   $('charts-svg').innerHTML = KEYS.map(function(k,i){return panel(k,pts,t0,t1,W,i===2,hp);}).join('');
-  $('hist-sub').textContent = (S.source==='live'?'Data real-time dari server Django, ':'Satu pembacaan per menit, ')+rangeLabel()+'.';
   var tip=$('tip');
   if(!hp){ tip.hidden=true; }
   else {
@@ -901,13 +755,12 @@ function renderTable(pts){
   $('tbl-body').innerHTML=rows.join('');
 }
 
-/* ---------- Catatan ---------- */
 function renderLog(){
   var mid=new Date(S.t); mid.setHours(0,0,0,0); mid=mid.getTime();
   var n=0, ms=0;
   S.log.forEach(function(l){ if(!l.skipped && l.start>=mid){ n++; ms+=l.end-l.start; } });
   if(S.pump && S.session && S.session.start>=mid){ n++; ms+=S.t-S.session.start; }
-  $('log-sum').textContent = n ? 'Hari ini '+n+' kali siram, total '+dur(ms)+' (sekitar '+nf1.format(ms/60000*CFG.flowLpm)+' liter air).' : 'Hari ini belum ada penyiraman.';
+  $('log-sum').textContent = n ? ('Hari ini '+n+'x ('+dur(ms)+')') : 'Belum ada hari ini';
   if(!dirty.log) return;
   var rows=S.log.slice(-12).reverse().map(function(l){
     return '<tr><td>'+dmFmt.format(new Date(l.start))+', '+hm(l.start)+'</td><td><span class="tag">'+SRC[l.src]+'</span></td>'+
@@ -917,7 +770,6 @@ function renderLog(){
   dirty.log=false;
 }
 
-/* ---------- Render utama ---------- */
 function renderAll(){
   var d=new Date(S.t);
   $('clk-d').textContent = dayFmt.format(d);
@@ -927,72 +779,33 @@ function renderAll(){
   if(dirty.chart) renderCharts();
 }
 
-/* ---------- Interaksi ---------- */
-$('src-switch').addEventListener('click',function(e){
+$('mode-seg').addEventListener('click',function(e){
   var b=e.target.closest('button'); if(!b) return;
-  S.source = b.dataset.src;
-  Array.prototype.forEach.call($('src-switch').children,function(x){
-    x.setAttribute('aria-pressed', String(x===b));
-  });
-  $('esp-badge').hidden = (S.source!=='live');
-  $('sim-speed-wrap').hidden = (S.source==='live');
-  $('foot-note').innerHTML = S.source==='live'
-    ? '<b>Mode Alat Live (ESP + Django) Aktif:</b> Data sensor dan perintah pompa tersambung langsung ke endpoint <code>/api/sensor/</code> di server.'
-    : 'Mode Simulasi aktif. Klik tombol <b>"Alat Live (ESP + Django)"</b> di kanan atas saat ingin menyambungkan pembacaan langsung dari board ESP dan server Django.';
-  if(S.source==='live') syncFromServer();
-  else {
-    $('ml-engine-note').textContent = 'Mode simulasi memakai rumus contoh, bukan model hasil training.';
-    dirty.chart=true; dirty.log=true; renderControl(); renderAll();
-  }
+  S.notice='';
+  sendControl({action:'set_mode', mode:b.dataset.mode});
 });
-
-function setMode(m, notice){
-  if(S.source==='live'){
-    S.notice=notice||'';
-    sendControl({action:'set_mode', mode:m});
-    return;
-  }
-  if(S.pump) stopPump('Dihentikan karena mode diganti');
-  S.mode=m; S.notice=notice||'';
-  renderControl(); renderAll();
-}
-$('mode-seg').addEventListener('click',function(e){ var b=e.target.closest('button'); if(b) setMode(b.dataset.mode); });
 $('manual-btn').addEventListener('click',function(){
-  if(S.source==='live'){
-    var sec = Math.max(2, Math.round(S.manualDur * 60));
-    S.notice='';
-    sendControl({action:'toggle_manual', on:!S.pump, duration_sec:sec});
-    return;
-  }
-  if(S.pump) stopPump('Dimatikan dari dashboard'); else startPump('manual', S.manualDur, null);
-  S.notice=''; renderControl(); renderAll();
+  var sec = Math.max(2, Math.round(S.manualDur * 60));
+  S.notice='';
+  sendControl({action:'toggle_manual', on:!S.pump, duration_sec:sec});
 });
 $('manual-dur').addEventListener('change',function(e){ S.manualDur=+e.target.value; });
 $('pump-stop').addEventListener('click',function(){
-  if(S.source==='live'){
-    S.notice='Pompa dihentikan darurat. Mode dipindah ke Manual.';
-    sendControl({action:'emergency_stop'});
-    return;
-  }
-  var wasAuto = S.mode!=='manual';
-  stopPump('Dihentikan dari dashboard');
-  if(wasAuto) setMode('manual','Pompa dihentikan. Mode dipindah ke Manual supaya pompa tidak menyala lagi dengan sendirinya.');
-  else renderAll();
+  S.notice='Pompa dihentikan darurat.';
+  sendControl({action:'emergency_stop'});
 });
 $('wet-limit').addEventListener('change',function(e){
   S.wetLimit=clamp(Math.round(+e.target.value||75),60,90);
   e.target.value=S.wetLimit;
-  if(S.source==='live') sendControl({action:'set_wet_limit', wet_limit:S.wetLimit});
+  sendControl({action:'set_wet_limit', wet_limit:S.wetLimit});
 });
 $('seedling-stage').addEventListener('change',function(e){
   S.seedlingStage = e.target.value;
-  if(S.source==='live') sendControl({action:'set_stage', seedling_stage:S.seedlingStage});
-  else renderAll();
+  sendControl({action:'set_stage', seedling_stage:S.seedlingStage});
 });
-$('speed').addEventListener('change',function(e){ S.speed=+e.target.value; });
 $('sch-add').addEventListener('click',function(){
-  var next=new Date(S.t+2*60000); // jadwal baru: dua menit dari sekarang, 10 detik
-  S.schedules.push({id:S.nextId++,time:pad(next.getHours())+':'+pad(next.getMinutes()),dur:10/60,on:true});
+  var next=new Date(S.t+2*60000);
+  S.schedules.push({id:S.nextId++,time:pad(next.getHours())+':'+pad(next.getMinutes()),dur:10/60,on:true,days:ALL_DAYS.slice()});
   renderSchedules(); renderNextSchedule();
   saveSchedules();
 });
@@ -1007,11 +820,25 @@ $('sch-list').addEventListener('change',function(e){
   saveSchedules();
 });
 $('sch-list').addEventListener('click',function(e){
-  if(e.target.dataset.f!=='del') return;
-  var id=+e.target.closest('.sch-row').dataset.id;
-  S.schedules=S.schedules.filter(function(x){return x.id!==id;});
-  renderSchedules(); renderNextSchedule();
-  saveSchedules();
+  var row=e.target.closest('.sch-row'); if(!row) return;
+  var id=+row.dataset.id;
+  if(e.target.dataset.f==='del'){
+    S.schedules=S.schedules.filter(function(x){return x.id!==id;});
+    renderSchedules(); renderNextSchedule();
+    saveSchedules();
+    return;
+  }
+  if(e.target.dataset.f==='day'){
+    var sc=S.schedules.filter(function(x){return x.id===id;})[0]; if(!sc) return;
+    var day=+e.target.dataset.day;
+    var days=normDays(sc.days).slice(), idx=days.indexOf(day);
+    if(idx>=0){ if(days.length>1) days.splice(idx,1); }
+    else { days.push(day); days.sort(); }
+    sc.days=days;
+    e.target.setAttribute('aria-pressed', String(days.indexOf(day)>=0));
+    renderNextSchedule();
+    saveSchedules();
+  }
 });
 $('range-seg').addEventListener('click',function(e){
   var b=e.target.closest('button'); if(!b) return;
@@ -1048,26 +875,11 @@ chartsEl.addEventListener('blur',function(){ S.hoverT=null; renderCharts(); });
 if(window.ResizeObserver) new ResizeObserver(function(){ renderCharts(); }).observe(chartsEl);
 else window.addEventListener('resize',renderCharts);
 
-/* Selama server menjawab, langsung pakai Alat Live walau ESP sedang putus.
-   Simulasi hanya dipakai bila sengaja diklik, supaya tombol pompa tidak menipu. */
-fetch('/api/state/').then(function(r){ return r.json(); }).then(function(){
-  if(S.source==='sim') $('src-switch').querySelector('[data-src="live"]').click();
-}).catch(function(){});
-
-/* ---------- Mulai: isi 24 jam riwayat simulasi, lalu jalan ---------- */
-var now = Math.floor(Date.now()/60000)*60000;
-S.t = now - 24*3600000;
-stepEnv(0.001); measure();
-advance(24*3600);
-buildTiles(); renderSchedules(); renderControl(); renderAll();
-setInterval(function(){
-  if(S.source==='sim'){
-    advance(S.speed);
-    renderAll();
-  } else {
-    syncFromServer();
-  }
-}, 1000);
+buildTiles();
+renderControl();
+renderAll();
+syncFromServer();
+setInterval(syncFromServer, 1000);
 })();
 </script>
 </body>
