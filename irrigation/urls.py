@@ -11,4 +11,8 @@ urlpatterns = [
     path("api/control", views.api_dashboard_control, name="api_dashboard_control_noslash"),
     path("api/pump/", views.api_pump_status, name="api_pump_status"),
     path("api/pump", views.api_pump_status, name="api_pump_status_noslash"),
+    path("api/export/log/", views.api_export_log_csv, name="api_export_log_csv"),
+    path("api/export/log", views.api_export_log_csv, name="api_export_log_csv_noslash"),
+    path("api/export/sensor/", views.api_export_sensor_csv, name="api_export_sensor_csv"),
+    path("api/export/sensor", views.api_export_sensor_csv, name="api_export_sensor_csv_noslash"),
 ]

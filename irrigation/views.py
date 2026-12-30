@@ -1,10 +1,12 @@
+import csv
+import io
 import json
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 
@@ -387,3 +389,99 @@ def api_dashboard_control(request):
         cfg.save()
 
     return JsonResponse(_state_payload(cfg, error=error))
+
+
+def _fmt_wib(ts_ms: int) -> str:
+    if not ts_ms:
+        return ""
+    return datetime.fromtimestamp(ts_ms / 1000, tz=WIB).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _csv_response(filename: str, headers: list[str], rows: list[list]):
+    buf = io.StringIO()
+    buf.write("\ufeff")  # UTF-8 BOM agar kolom langsung rapi di Excel Windows
+    writer = csv.writer(buf)
+    writer.writerow(headers)
+    writer.writerows(rows)
+    resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return resp
+
+
+def api_export_log_csv(request):
+    src_label = {"manual": "Manual", "jadwal": "Jadwal", "ml": "Machine learning"}
+    logs = list(IrrigationLog.objects.order_by("-start_ms"))
+    rows = []
+    for l in logs:
+        dur_sec = 0 if l.skipped else max(1, round((l.end_ms - l.start_ms) / 1000))
+        sr = (
+            SensorReading.objects.filter(timestamp_ms__lte=l.start_ms + 5000)
+            .order_by("-timestamp_ms")
+            .first()
+        )
+        rows.append([
+            _fmt_wib(l.start_ms),
+            _fmt_wib(l.end_ms),
+            src_label.get(l.src, l.src),
+            dur_sec,
+            round(l.soil0, 1),
+            "" if l.skipped else round(l.soil1, 1),
+            round(sr.temp, 1) if sr else "",
+            round(sr.rh, 1) if sr else "",
+            round(sr.ml_prob * 100, 1) if sr else "",
+            "Dilewati" if l.skipped else "Selesai",
+            l.note,
+        ])
+    return _csv_response(
+        "riwayat-penyiraman-cabai.csv",
+        [
+            "Waktu Mulai",
+            "Waktu Selesai",
+            "Pemicu",
+            "Durasi (detik)",
+            "Tanah Sebelum (%)",
+            "Tanah Sesudah (%)",
+            "Suhu Udara (C)",
+            "Kelembapan Udara (%)",
+            "Peluang ML (%)",
+            "Status",
+            "Keterangan",
+        ],
+        rows,
+    )
+
+
+def api_export_sensor_csv(request):
+    slot_ms = 30 * 60 * 1000
+    readings = list(SensorReading.objects.order_by("-timestamp_ms"))
+    seen_slots = set()
+    rows = []
+    for r in readings:
+        slot = r.timestamp_ms // slot_ms
+        if slot in seen_slots:
+            continue
+        seen_slots.add(slot)
+        rows.append([
+            _fmt_wib(r.timestamp_ms),
+            round(r.soil, 1),
+            round(r.temp, 1),
+            round(r.rh, 1),
+            "Menyala" if r.pump_on else "Mati",
+            "SIRAM" if r.ml_water else "JANGAN SIRAM",
+            round(r.ml_prob * 100, 1),
+        ])
+        if len(rows) >= 1000:
+            break
+    return _csv_response(
+        "riwayat-sensor-30menit-cabai.csv",
+        [
+            "Waktu",
+            "Kelembapan Tanah (%)",
+            "Suhu Udara (C)",
+            "Kelembapan Udara (%)",
+            "Pompa",
+            "Keputusan ML",
+            "Peluang ML (%)",
+        ],
+        rows,
+    )

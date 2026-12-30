@@ -4,6 +4,8 @@ Menyajikan template `irrigation/templates/irrigation/dashboard.html`,
 Database SQLite (`db.sqlite3`), dan modul `irrigation/ml_predictor.py` (model hasil training, 4 fitur)
 di http://127.0.0.1:8000 (atau http://0.0.0.0:8000 untuk diakses ESP via Wi-Fi).
 """
+import csv
+import io
 import json
 import os
 import socket
@@ -391,6 +393,14 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
             self._handle_pump()
             return
 
+        if self.path.startswith("/api/export/log"):
+            self._handle_export_log()
+            return
+
+        if self.path.startswith("/api/export/sensor"):
+            self._handle_export_sensor()
+            return
+
         self.send_error(404, "Not Found")
 
     def do_POST(self):
@@ -406,6 +416,91 @@ class SmartChiliHandler(BaseHTTPRequestHandler):
             return
 
         self.send_error(404, "Not Found")
+
+    def _send_csv(self, filename: str, headers: list, rows: list):
+        buf = io.StringIO()
+        buf.write("\ufeff")
+        w = csv.writer(buf)
+        w.writerow(headers)
+        w.writerows(rows)
+        raw = buf.getvalue().encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _fmt_wib(self, ts_ms: int) -> str:
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts_ms / 1000)) if ts_ms else ""
+
+    def _handle_export_log(self):
+        src_label = {"manual": "Manual", "jadwal": "Jadwal", "ml": "Machine learning"}
+        conn = get_db()
+        try:
+            logs = conn.execute("SELECT * FROM irrigation_irrigationlog ORDER BY start_ms DESC").fetchall()
+            rows = []
+            for l in logs:
+                dur_sec = 0 if l["skipped"] else max(1, round((l["end_ms"] - l["start_ms"]) / 1000))
+                sr = conn.execute(
+                    "SELECT temp, rh, ml_prob FROM irrigation_sensorreading WHERE timestamp_ms <= ? ORDER BY timestamp_ms DESC LIMIT 1",
+                    (l["start_ms"] + 5000,),
+                ).fetchone()
+                rows.append([
+                    self._fmt_wib(l["start_ms"]),
+                    self._fmt_wib(l["end_ms"]),
+                    src_label.get(l["src"], l["src"]),
+                    dur_sec,
+                    round(l["soil0"], 1),
+                    "" if l["skipped"] else round(l["soil1"], 1),
+                    round(sr["temp"], 1) if sr else "",
+                    round(sr["rh"], 1) if sr else "",
+                    round(sr["ml_prob"] * 100, 1) if sr else "",
+                    "Dilewati" if l["skipped"] else "Selesai",
+                    l["note"],
+                ])
+        finally:
+            conn.close()
+        self._send_csv(
+            "riwayat-penyiraman-cabai.csv",
+            ["Waktu Mulai", "Waktu Selesai", "Pemicu", "Durasi (detik)", "Tanah Sebelum (%)",
+             "Tanah Sesudah (%)", "Suhu Udara (C)", "Kelembapan Udara (%)", "Peluang ML (%)", "Status", "Keterangan"],
+            rows,
+        )
+
+    def _handle_export_sensor(self):
+        slot_ms = 30 * 60 * 1000
+        conn = get_db()
+        try:
+            readings = conn.execute(
+                "SELECT * FROM irrigation_sensorreading ORDER BY timestamp_ms DESC"
+            ).fetchall()
+            seen_slots = set()
+            rows = []
+            for r in readings:
+                slot = r["timestamp_ms"] // slot_ms
+                if slot in seen_slots:
+                    continue
+                seen_slots.add(slot)
+                rows.append([
+                    self._fmt_wib(r["timestamp_ms"]),
+                    round(r["soil"], 1),
+                    round(r["temp"], 1),
+                    round(r["rh"], 1),
+                    "Menyala" if r["pump_on"] else "Mati",
+                    "SIRAM" if r["ml_water"] else "JANGAN SIRAM",
+                    round(r["ml_prob"] * 100, 1),
+                ])
+                if len(rows) >= 1000:
+                    break
+        finally:
+            conn.close()
+        self._send_csv(
+            "riwayat-sensor-30menit-cabai.csv",
+            ["Waktu", "Kelembapan Tanah (%)", "Suhu Udara (C)", "Kelembapan Udara (%)",
+             "Pompa", "Keputusan ML", "Peluang ML (%)"],
+            rows,
+        )
 
     def _pump_reply(self, cfg) -> dict:
         """Perintah pompa untuk ESP. left_ms = sisa waktu nyala, dihitung mundur juga oleh ESP."""

@@ -10,34 +10,16 @@
 <style>
 :root{
   color-scheme:light;
-  --bg:#F1F5F0; --surface:#FFFFFF; --surface-2:#F5F8F4;
+  --bg:#F6F8F5; --surface:#FFFFFF; --surface-2:#F0F4F1;
   --ink:#0F2219; --ink-2:#44564C; --muted:#6E8076;
-  --line:#DCE5DD; --axis:#C3CFC6;
+  --line:#E3EAE4; --axis:#C5D1C8;
   --band:#043F26; --band-ink:#FFFFFF; --lime:#C4F36B;
   --brand:#0B6B43; --brand-ink:#FFFFFF;
-  --soil:#1baf7a; --temp:#eb6834; --rh:#2a78d6; --act:#6250d6;
-  --good:#0ca30c; --warn:#fab219; --crit:#d03b3b;
+  --soil:#14996A; --temp:#DF5C28; --rh:#236EC9; --act:#5B49CE;
+  --good:#128A2B; --warn:#D98B06; --crit:#C93030;
   --font-display:"Poppins","Plus Jakarta Sans",system-ui,sans-serif;
   --font-body:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --r:14px;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    color-scheme:dark;
-    --bg:#0B1410; --surface:#13201A; --surface-2:#192921;
-    --ink:#E8F1EB; --ink-2:#B9C9BF; --muted:#8CA195;
-    --line:#25372D; --axis:#3A4F43;
-    --brand:#3DBB80; --brand-ink:#06150E;
-    --soil:#199e70; --temp:#d95926; --rh:#3987e5; --act:#9085e9;
-  }
-}
-:root[data-theme="dark"]{
-  color-scheme:dark;
-  --bg:#0B1410; --surface:#13201A; --surface-2:#192921;
-  --ink:#E8F1EB; --ink-2:#B9C9BF; --muted:#8CA195;
-  --line:#25372D; --axis:#3A4F43;
-  --brand:#3DBB80; --brand-ink:#06150E;
-  --soil:#199e70; --temp:#d95926; --rh:#3987e5; --act:#9085e9;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -113,15 +95,16 @@ input[type="checkbox"]{width:17px;height:17px;accent-color:var(--brand)}
 .stack{display:flex;flex-direction:column;gap:14px}
 .rowline{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 .between{justify-content:space-between}
-.panelbox{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.panelbox{padding-top:4px;display:flex;flex-direction:column;gap:12px}
 .notice{border-left:4px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--surface));padding:9px 12px;border-radius:6px;font-size:13.5px}
-.sch{display:flex;flex-direction:column;gap:8px}
-.sch-row{display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.sch-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.sch{display:flex;flex-direction:column;gap:0}
+.sch-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.sch-row:first-child{padding-top:2px}
+.sch-row:last-child{border-bottom:0;padding-bottom:2px}
+.sch-top{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;flex:1;min-width:220px}
 .sch-top label{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
-.sch-top .grow{flex:1}
-.day-pills{display:flex;flex-wrap:wrap;gap:5px}
-.day-pills button{border:1px solid var(--line);background:var(--surface-2);color:var(--muted);border-radius:7px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer}
+.day-pills{display:inline-flex;gap:4px;align-items:center}
+.day-pills button{width:26px;height:26px;padding:0;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);border-radius:50%;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .day-pills button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
 .guard{border-top:1px solid var(--line);padding-top:12px;font-size:13.5px;color:var(--ink-2)}
 
@@ -277,7 +260,7 @@ td.note{white-space:normal;color:var(--ink-2)}
         <h2>Keputusan Machine Learning</h2>
         <span class="pill off" id="ml-role"></span>
       </div>
-      <div class="verdict"><strong id="ml-verdict">–</strong><code id="ml-code"></code></div>
+      <div class="verdict"><strong id="ml-verdict">–</strong></div>
       <div>
         <div class="rowline between small" style="margin-bottom:6px"><span>Peluang siram</span><b id="ml-p" style="color:var(--ink);font-size:14px"></b></div>
         <div class="prob" role="img" id="ml-prob" aria-label=""><i id="ml-fill"></i><u title="Ambang 50%"></u></div>
@@ -299,6 +282,7 @@ td.note{white-space:normal;color:var(--ink-2)}
           <button type="button" data-range="1440" aria-pressed="true">24 jam</button>
         </div>
         <button class="btn sm" id="tbl-btn" type="button" aria-expanded="false" aria-controls="tbl-wrap">Lihat tabel</button>
+        <a class="btn sm" href="/api/export/sensor/" download style="text-decoration:none">Download CSV</a>
       </div>
     </div>
     <div class="legend">
@@ -321,7 +305,10 @@ td.note{white-space:normal;color:var(--ink-2)}
   <section class="card stack">
     <div class="rowline between">
       <h2>Catatan penyiraman</h2>
-      <p class="sub" id="log-sum"></p>
+      <div class="rowline">
+        <p class="sub" id="log-sum"></p>
+        <a class="btn sm" href="/api/export/log/" download style="text-decoration:none">Download CSV</a>
+      </div>
     </div>
     <div class="logwrap">
       <table>
@@ -346,6 +333,7 @@ var SENSORS = {
 };
 var KEYS = ['soil','temp','rh'];
 var DAYS = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
+var DAY_SHORT = ['S','S','R','K','J','S','M'];
 var ALL_DAYS = [0,1,2,3,4,5,6];
 var SRC = {manual:'Manual', jadwal:'Jadwal', ml:'Machine learning'};
 var ICON = {
@@ -541,17 +529,17 @@ function durOptions(min){
 function renderSchedules(){
   var rows = S.schedules.slice().sort(function(a,b){return a.time<b.time?-1:1;}).map(function(sc){
     var days = normDays(sc.days);
-    var dayBtns = DAYS.map(function(lbl, idx){
-      return '<button type="button" data-f="day" data-day="'+idx+'" aria-pressed="'+(days.indexOf(idx)>=0)+'">'+lbl+'</button>';
+    var dayBtns = DAY_SHORT.map(function(lbl, idx){
+      return '<button type="button" title="'+DAYS[idx]+'" aria-label="'+DAYS[idx]+'" data-f="day" data-day="'+idx+'" aria-pressed="'+(days.indexOf(idx)>=0)+'">'+lbl+'</button>';
     }).join('');
     return '<div class="sch-row" data-id="'+sc.id+'">'+
       '<div class="sch-top">'+
         '<label><input type="checkbox" id="sch-on-'+sc.id+'" data-f="on"'+(sc.on?' checked':'')+'>Aktif</label>'+
-        '<label for="sch-time-'+sc.id+'">Jam</label><input type="time" id="sch-time-'+sc.id+'" data-f="time" value="'+sc.time+'">'+
-        '<label for="sch-dur-'+sc.id+'">Lama</label><select class="in" id="sch-dur-'+sc.id+'" data-f="dur">'+durOptions(sc.dur)+'</select>'+
-        '<span class="grow"></span><button class="btn sm" type="button" data-f="del">Hapus</button>'+
+        '<input type="time" id="sch-time-'+sc.id+'" data-f="time" value="'+sc.time+'" aria-label="Jam">'+
+        '<select class="in" id="sch-dur-'+sc.id+'" data-f="dur" aria-label="Durasi">'+durOptions(sc.dur)+'</select>'+
       '</div>'+
       '<div class="day-pills" role="group" aria-label="Hari aktif">'+dayBtns+'</div>'+
+      '<button class="btn sm" type="button" data-f="del">Hapus</button>'+
     '</div>';
   });
   $('sch-list').innerHTML = rows.length ? rows.join('') : '<p class="small">Belum ada jadwal.</p>';
@@ -582,7 +570,6 @@ function renderML(){
 
   if(!S.mlEnabled){
     $('ml-verdict').textContent = 'NONAKTIF';
-    $('ml-code').textContent = 'OFF';
     $('ml-p').textContent = '—';
     $('ml-fill').style.width = '0%';
     role.className = 'pill off';
@@ -597,7 +584,6 @@ function renderML(){
 
   if(!noEsp && !S.liveML){
     $('ml-verdict').textContent = 'MENUNGGU DHT22';
-    $('ml-code').textContent = 'NO DATA';
     $('ml-p').textContent = '—';
     $('ml-fill').style.width = '0%';
     role.className = 'pill warn';
@@ -609,7 +595,6 @@ function renderML(){
 
   if(noEsp || noSensor){
     $('ml-verdict').textContent = noEsp ? 'ESP OFFLINE' : 'SENSOR BELUM TERBACA';
-    $('ml-code').textContent = noEsp ? 'OFFLINE' : 'NO DATA';
     $('ml-p').textContent = '—';
     $('ml-fill').style.width = '0%';
     role.className = 'pill warn';
@@ -621,7 +606,6 @@ function renderML(){
 
   var r=S.cur, pr=S.liveML, pct=Math.round(pr.p*100);
   $('ml-verdict').textContent = pr.water?'SIRAM':'JANGAN SIRAM';
-  $('ml-code').textContent = pr.water?'WATER':'DO NOT WATER';
   $('ml-p').textContent = pct+'%';
   $('ml-fill').style.width = pct+'%';
   $('ml-prob').setAttribute('aria-label','Peluang siram '+pct+' persen');
