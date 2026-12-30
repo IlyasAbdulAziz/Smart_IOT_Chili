@@ -1,13 +1,18 @@
+import os
+import urllib.parse
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = "django-insecure-smart-chili-iot-denger-azan-kok-lanjut-pidato"
+SECRET_KEY = os.environ.get(
+    "DJANGO_SECRET_KEY",
+    "django-insecure-smart-chili-iot-denger-azan-kok-lanjut-pidato",
+)
 
-DEBUG = True
+DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
 
-# Mengizinkan akses dari localhost maupun IP Wi-Fi lokal (agar ESP bisa kirim data)
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = ["*", ".vercel.app", "127.0.0.1", "localhost"]
+CSRF_TRUSTED_ORIGINS = ["https://*.vercel.app"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -23,6 +28,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -48,12 +54,31 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "smart_chili.wsgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+_DB_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+if _DB_URL:
+    _parsed = urllib.parse.urlparse(_DB_URL)
+    _query = urllib.parse.parse_qs(_parsed.query)
+    _sslmode = _query.get("sslmode", ["require"])[0]
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": _parsed.path.lstrip("/"),
+            "USER": urllib.parse.unquote(_parsed.username or ""),
+            "PASSWORD": urllib.parse.unquote(_parsed.password or ""),
+            "HOST": _parsed.hostname or "",
+            "PORT": _parsed.port or 5432,
+            "CONN_MAX_AGE": 60,
+            "OPTIONS": {"sslmode": _sslmode},
+        }
     }
-}
+else:
+    _sqlite_path = Path("/tmp/db.sqlite3") if os.environ.get("VERCEL") else (BASE_DIR / "db.sqlite3")
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": _sqlite_path,
+        }
+    }
 
 LANGUAGE_CODE = "id-id"
 TIME_ZONE = "Asia/Jakarta"
@@ -61,4 +86,5 @@ USE_I18N = True
 USE_TZ = False
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

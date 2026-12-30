@@ -40,6 +40,7 @@
 #endif
 
 #include <WiFiClient.h>
+#include <WiFiClientSecure.h>
 #include <WiFiUdp.h>
 #include <DHT.h>
 
@@ -172,6 +173,7 @@ void sambungWifi() {
 void cariServer() {
   if (String(SERVER_IP) != "") {
     serverIp = SERVER_IP;
+    while (serverIp.endsWith("/")) serverIp.remove(serverIp.length() - 1);
     Serial.println("Server (diisi manual): " + serverIp);
     return;
   }
@@ -249,10 +251,23 @@ void prosesBalasan(int kode, const String& balasan) {
 }
 
 void mintaKeServer(const char* jalur, const String& isi) {
-  WiFiClient client;
   HTTPClient http;
-  http.setTimeout(2000);
-  if (!http.begin(client, "http://" + serverIp + ":" + String(SERVER_PORT) + jalur)) {
+  bool pakaiHttps = serverIp.startsWith("https://");
+  String url = (serverIp.startsWith("http://") || pakaiHttps)
+    ? (serverIp + jalur)
+    : ("http://" + serverIp + ":" + String(SERVER_PORT) + jalur);
+
+  http.setTimeout(pakaiHttps ? 5000 : 2000);
+  WiFiClient plainClient;
+  WiFiClientSecure secureClient;
+  bool began = false;
+  if (pakaiHttps) {
+    secureClient.setInsecure();
+    began = http.begin(secureClient, url);
+  } else {
+    began = http.begin(plainClient, url);
+  }
+  if (!began) {
     prosesBalasan(-1, "");
     return;
   }

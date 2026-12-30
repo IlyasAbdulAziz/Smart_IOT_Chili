@@ -5,6 +5,6 @@
 const char* WIFI_SSID     = "NAMA_WIFI";
 const char* WIFI_PASSWORD = "PASSWORD_WIFI";
 
-// Kosongkan supaya ESP mencari laptop sendiri.
-// Kalau tidak ketemu, isi IP laptop, contoh: "192.168.43.120"
+// Kosongkan ("") supaya ESP mencari laptop sendiri di Wi-Fi lokal.
+// Atau isi IP laptop (misal "192.168.1.14") atau URL Vercel (misal "https://smart-chili-iot.vercel.app").
 const char* SERVER_IP     = "";

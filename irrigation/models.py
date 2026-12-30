@@ -35,8 +35,16 @@ class IrrigationLog(models.Model):
         return f"[{self.src.upper()}] {self.soil0}% -> {self.soil1}% ({self.note})"
 
 
+class ScheduleRun(models.Model):
+    run_key = models.CharField(max_length=80, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.run_key
+
+
 class SystemConfig(models.Model):
-    mode = models.CharField(max_length=20, default="ml")  # 'manual', 'jadwal', 'ml'
+    mode = models.CharField(max_length=20, default="manual")  # 'manual', 'jadwal', 'ml'
     seedling_stage = models.CharField(max_length=80, default="Flowering")
     wet_limit = models.IntegerField(default=75)
     pump_on = models.BooleanField(default=False)
@@ -48,6 +56,13 @@ class SystemConfig(models.Model):
     schedules_json = models.TextField(
         default='[{"id":1,"time":"06:00","dur":8,"on":true},{"id":2,"time":"12:00","dur":8,"on":true},{"id":3,"time":"17:00","dur":8,"on":true}]'
     )
+    esp_seen_ms = models.BigIntegerField(default=0)
+    dht_ok = models.BooleanField(default=True)
+    ml_streak = models.IntegerField(default=0)
+    ml_next_ms = models.BigIntegerField(default=0)
+    ml_runs = models.IntegerField(default=0)
+    ml_soil0 = models.FloatField(default=0.0)
+    ml_locked = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     @classmethod
